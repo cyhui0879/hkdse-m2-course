@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-HK" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, nocache, notranslate">
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+  <meta name="bingbot" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>私人學習平台 · Private Access</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <!-- KaTeX for crisp LaTeX math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Authentication Gate (Shown before decryption; zero course data exists in DOM until unlocked) -->
+  <section id="authGate" class="auth-gate" aria-label="安全登入驗證">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo-wrap">
+          <div class="auth-lock-icon" aria-hidden="true">🔒</div>
+          <div>
+            <h1>私人課程研習系統</h1>
+            <p class="auth-sub">Protected Study Portal · 需授權登入後解密瀏覽</p>
+          </div>
+        </div>
+        <button id="authThemeToggle" class="icon-btn" type="button" title="切換深色 / 淺色模式" aria-label="切換深色或淺色模式">
+          <span id="authThemeIcon">🌙</span>
+        </button>
+      </div>
+
+      <div class="auth-badge-row">
+        <span class="auth-sec-pill">AES-256 密文封裝保護</span>
+        <span class="auth-sec-pill muted">禁止搜尋引擎收錄 (noindex)</span>
+      </div>
+
+      <form id="loginForm" class="auth-form" autocomplete="off">
+        <div class="auth-field">
+          <label for="loginUsername">登入帳號 (Username)</label>
+          <input type="text" id="loginUsername" name="username" required placeholder="請輸入授權帳號" autocomplete="username">
+        </div>
+
+        <div class="auth-field">
+          <label for="loginPassword">存取密碼 (Password)</label>
+          <div class="auth-input-wrap">
+            <input type="password" id="loginPassword" name="password" required placeholder="請輸入個人密碼" autocomplete="current-password">
+            <button type="button" id="togglePwVisibility" class="auth-eye-btn" aria-label="顯示或隱藏密碼">👁️</button>
+          </div>
+        </div>
+
+        <div id="authErrorBox" class="auth-error hidden" role="alert"></div>
+
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary auth-submit-btn">🔓 驗證並解密課程內容</button>
+      </form>
+
+      <p class="auth-footnote">
+        全站課題重點、難點分析與題庫均以金鑰密文儲存於本地封包；未經授權無法讀取明文，亦不會被外部搜尋引擎索引收錄。如需帳號或重設密碼，請聯絡課程管理員。
+      </p>
+    </div>
+  </section>
+
+  <!-- Protected Application Shell (Hidden & unpopulated until vault decryption succeeds) -->
+  <div id="protectedApp" class="hidden">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="sidebarToggle" class="icon-btn mobile-only" aria-label="開啟課題導覽">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <a href="#dashboard" class="brand" id="brandHome">
+          <span class="brand-badge" id="brandBadge">●</span>
+          <div class="brand-text">
+            <span class="brand-title" id="brandTitle">私人研習室</span>
+            <span class="brand-sub" id="brandSub">加密課程平台</span>
+          </div>
+        </a>
+      </div>
+
+      <nav class="main-nav" aria-label="主要導覽">
+        <button class="nav-pill active" data-view="dashboard">課程總覽</button>
+        <button class="nav-pill" data-view="topic">課題研習</button>
+        <button class="nav-pill" data-view="pastpapers">歷屆試題</button>
+        <button class="nav-pill" data-view="bank">題庫演練</button>
+        <button class="nav-pill" data-view="lab">圖像實驗室 &amp; 公式</button>
+        <button class="nav-pill hidden" id="adminNavBtn" data-view="admin">帳號管理</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="search-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="search" id="globalSearch" placeholder="搜尋課題、公式、陷阱或題目…" aria-label="搜尋課程內容">
+        </div>
+        <span class="user-pill" id="userBadge">
+          <span class="user-pill-name" id="userDisplayName">使用者</span>
+          <span class="user-role-tag" id="userRoleTag">學生</span>
+        </span>
+        <button id="themeToggle" class="icon-btn" title="切換深色 / 淺色模式" aria-label="切換深色或淺色模式">
+          <span id="themeIcon">🌙</span>
+        </button>
+        <button id="logoutBtn" class="btn btn-outline logout-btn" type="button" title="清除金鑰並鎖定網站">登出鎖定</button>
+      </div>
+    </header>
+
+    <div class="app-shell">
+      <!-- Left Sidebar -->
+      <aside class="sidebar" id="sidebar" aria-label="課題目錄">
+        <div class="sidebar-progress">
+          <div class="progress-row">
+            <span class="progress-label">總體溫習進度</span>
+            <span class="progress-pct" id="overallPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="overallBar" style="width: 0%"></div>
+          </div>
+          <div class="progress-meta" id="overallMeta">已掌握 0 / 0 題題目</div>
+        </div>
+
+        <div id="sidebarTopics" class="sidebar-groups"></div>
+
+        <div class="sidebar-footer">
+          <button id="randomQuestionBtn" class="btn btn-outline btn-full">🎲 隨機抽取題目</button>
+        </div>
+      </aside>
+
+      <!-- Backdrop for mobile drawer -->
+      <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+      <!-- Main Workspace -->
+      <main class="workspace" id="workspace">
+        <!-- Search Results Overlay Banner -->
+        <section id="searchResultsView" class="view hidden">
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">即時搜尋結果</span>
+              <h1 id="searchResultsTitle">搜尋：「」</h1>
+            </div>
+            <button id="clearSearchBtn" class="btn btn-ghost">清除搜尋</button>
+          </div>
+          <div id="searchResultsContainer" class="search-results-grid"></div>
+        </section>
+
+        <!-- VIEW 1: Dashboard (Content hydrated dynamically after decryption) -->
+        <section id="view-dashboard" class="view">
+          <div class="hero-card">
+            <div class="hero-content">
+              <span class="hero-tag" id="heroTag">已解密私人學習空間</span>
+              <h1 id="heroTitle">載入中…</h1>
+              <p id="heroSubtitle"></p>
+              <div class="hero-actions">
+                <button class="btn btn-primary" id="startFirstTopicBtn">開始研習</button>
+                <button class="btn btn-secondary" id="goToPastPapersBtn">歷屆試題分類</button>
+                <button class="btn btn-outline" id="goToBankBtn">瀏覽完整題庫</button>
+              </div>
+            </div>
+            <div class="hero-stats">
+              <div class="stat-box">
+                <span class="stat-num" id="heroTopicsCount">0</span>
+                <span class="stat-label">核心課題單元</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-num" id="heroDifficultiesCount">0</span>
+                <span class="stat-label">高危難點拆解</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-num" id="heroQuestionsCount">0</span>
+                <span class="stat-label">精選詳解題</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-num" id="heroBookmarkedCount">0</span>
+                <span class="stat-label">我的收藏重溫題</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="exam-blueprint" id="examBlueprint"></div>
+
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">CURRICULUM ROADMAP</span>
+              <h2>課題學習路線圖</h2>
+            </div>
+            <div class="filter-pills" id="dashboardCategoryFilter">
+              <button class="chip active" data-cat="all">全部課題</button>
+              <button class="chip" data-cat="algebra">代數與三角</button>
+              <button class="chip" data-cat="calculus">微積分</button>
+              <button class="chip" data-cat="linear">矩陣與向量</button>
+            </div>
+          </div>
+
+          <div id="dashboardTopicsGrid" class="topics-grid"></div>
+        </section>
+
+        <!-- VIEW 2: Topic Study Workspace -->
+        <section id="view-topic" class="view hidden">
+          <div class="topic-banner" id="topicBanner">
+            <div class="topic-banner-top">
+              <span class="unit-badge" id="topicUnitBadge">UNIT 01</span>
+              <span class="weight-badge" id="topicWeightBadge">重點</span>
+            </div>
+            <h1 id="topicTitle">課題名稱</h1>
+            <p class="topic-en" id="topicEnTitle">English Title</p>
+            <p class="topic-summary" id="topicSummary"></p>
+
+            <div class="topic-tabs" role="tablist">
+              <button class="topic-tab active" data-tab="keypoints" role="tab">📘 課題重點與公式</button>
+              <button class="topic-tab" data-tab="difficulties" role="tab">⚠️ 難點與常犯錯誤</button>
+              <button class="topic-tab" data-tab="questions" role="tab">✍️ 實戰題目</button>
+            </div>
+          </div>
+
+          <div id="topicTabContent" class="topic-tab-content"></div>
+
+          <div class="topic-pager">
+            <button id="prevTopicBtn" class="btn btn-outline">← 上一課題</button>
+            <button id="nextTopicBtn" class="btn btn-primary">下一課題 →</button>
+          </div>
+        </section>
+
+        <!-- VIEW 2B: DSE Past Papers Hub (By Year & By Topic) -->
+        <section id="view-pastpapers" class="view hidden">
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">HKDSE PAST PAPERS HUB</span>
+              <h2>歷屆 DSE 試題精選（按年份與課題分類）</h2>
+            </div>
+            <div class="bank-actions">
+              <button id="expandAllPastPapersBtn" class="btn btn-ghost">全部展開題解</button>
+              <button id="collapseAllPastPapersBtn" class="btn btn-ghost">全部收合題解</button>
+            </div>
+          </div>
+
+          <div class="pp-toolbar">
+            <div class="pp-mode-tabs" id="ppModeTabs" role="tablist" aria-label="歷屆試題分類模式">
+              <button class="topic-tab active" data-pp-mode="year" role="tab">📅 按年份分類 (2012–2025)</button>
+              <button class="topic-tab" data-pp-mode="topic" role="tab">📚 按課題分類 (Unit 01–10)</button>
+            </div>
+            <div class="pp-subfilters">
+              <select id="ppFilterSection" aria-label="按卷部篩選">
+                <option value="all">甲部及乙部</option>
+                <option value="A">只看甲部 (Section A)</option>
+                <option value="B">只看乙部 (Section B)</option>
+              </select>
+              <select id="ppFilterStatus" aria-label="按掌握狀態篩選">
+                <option value="all">全部狀態</option>
+                <option value="unmastered">尚未掌握</option>
+                <option value="mastered">已掌握</option>
+                <option value="bookmarked">已收藏重溫 ⭐</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="ppCategoryPills" class="filter-pills pp-pills"></div>
+          <div id="ppCountLabel" class="bank-count">顯示 0 題歷屆試題</div>
+          <div id="ppQuestionsContainer" class="pp-groups"></div>
+        </section>
+
+        <!-- VIEW 3: Full Question Bank -->
+        <section id="view-bank" class="view hidden">
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">PRACTICE BANK</span>
+              <h2>精選題庫與錯題重溫</h2>
+            </div>
+            <div class="bank-actions">
+              <button id="expandAllSolutionsBtn" class="btn btn-ghost">全部展開題解</button>
+              <button id="collapseAllSolutionsBtn" class="btn btn-ghost">全部收合題解</button>
+            </div>
+          </div>
+
+          <div class="bank-filters">
+            <select id="filterTopic" aria-label="按課題篩選">
+              <option value="all">所有課題</option>
+            </select>
+            <select id="filterYear" aria-label="按DSE年份篩選">
+              <option value="all">所有 DSE 年份</option>
+            </select>
+            <select id="filterSection" aria-label="按卷部篩選">
+              <option value="all">甲部及乙部</option>
+              <option value="A">只看甲部 (Section A)</option>
+              <option value="B">只看乙部 (Section B)</option>
+            </select>
+            <select id="filterDifficulty" aria-label="按難度篩選">
+              <option value="all">所有難度</option>
+              <option value="基礎">基礎</option>
+              <option value="進階">進階</option>
+              <option value="挑戰">挑戰</option>
+            </select>
+            <select id="filterStatus" aria-label="按學習狀態篩選">
+              <option value="all">全部狀態</option>
+              <option value="unmastered">尚未掌握</option>
+              <option value="mastered">已掌握</option>
+              <option value="bookmarked">已收藏重溫 ⭐</option>
+            </select>
+          </div>
+
+          <div id="bankCountLabel" class="bank-count">顯示 0 題</div>
+          <div id="bankQuestionsList" class="questions-list"></div>
+        </section>
+
+        <!-- VIEW 4: Interactive Calculus Visualizer & Formula Sheet -->
+        <section id="view-lab" class="view hidden">
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">INTERACTIVE LAB &amp; FORMULA SHEET</span>
+              <h2>微積分圖像實驗室與核心公式表</h2>
+            </div>
+          </div>
+
+          <div class="lab-card">
+            <div class="lab-controls">
+              <h3>📐 切線斜率與定積分面積互動探索器</h3>
+              <p class="lab-desc">直觀觀察導數 $f'(x_0)$ 如何決定切線斜率、二階導數 $f''(x_0)$ 如何反映凹凸性，以及定積分 $\int_a^b f(x)\,dx$ 的正負面積抵消現象。</p>
+
+              <div class="control-group">
+                <label for="labFunction">選擇測試函數 $f(x)$：</label>
+                <select id="labFunction">
+                  <option value="cubic">三次函數：f(x) = 0.25x³ - x</option>
+                  <option value="trig">三角函數：f(x) = sin(x) + 0.5cos(2x)</option>
+                  <option value="exp">指數衰減：f(x) = 2x · e^(-0.3x²)</option>
+                  <option value="rational">漸近線模型：f(x) = (x² + 3) / (x - 1)</option>
+                </select>
+              </div>
+
+              <div class="control-group">
+                <label>切點位置 $x_0 = <span id="x0Val">1.0</span>$</label>
+                <input type="range" id="labX0" min="-3.5" max="3.5" step="0.1" value="1.0">
+              </div>
+
+              <div class="control-row">
+                <div class="control-group">
+                  <label>積分下限 $a = <span id="aVal">0.0</span>$</label>
+                  <input type="range" id="labA" min="-3.5" max="3.5" step="0.1" value="0.0">
+                </div>
+                <div class="control-group">
+                  <label>積分上限 $b = <span id="bVal">2.0</span>$</label>
+                  <input type="range" id="labB" min="-3.5" max="3.5" step="0.1" value="2.0">
+                </div>
+              </div>
+
+              <div class="lab-readout" id="labReadout">
+                <div><span>函數值 $f(x_0)$</span><strong id="readFx">—</strong></div>
+                <div><span>切線斜率 $f'(x_0)$</span><strong id="readDfx">—</strong></div>
+                <div><span>二階導數 $f''(x_0)$</span><strong id="readD2fx">—</strong></div>
+                <div><span>定積分 $\int_a^b f(x)dx$</span><strong id="readInt">—</strong></div>
+              </div>
+            </div>
+
+            <div class="lab-canvas-wrap">
+              <canvas id="calcCanvas" width="640" height="420"></canvas>
+              <div class="canvas-legend">
+                <span><i class="dot dot-fn"></i> 原函數 $y=f(x)$</span>
+                <span><i class="dot dot-tan"></i> 切線 (Tangent)</span>
+                <span><i class="dot dot-pos"></i> 正面積 ($f>0$)</span>
+                <span><i class="dot dot-neg"></i> 負面積 ($f<0$)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="formula-sheet-section">
+            <div class="section-header" style="margin-top: 2rem;">
+              <div>
+                <span class="eyebrow">QUICK REFERENCE</span>
+                <h3>核心公式速查表</h3>
+              </div>
+              <button id="printFormulaBtn" class="btn btn-outline">🖨️ 列印公式表</button>
+            </div>
+            <div id="formulaSheetGrid" class="formula-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: Teacher Admin Account Manager (Visible only to admin role) -->
+        <section id="view-admin" class="view hidden">
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">ACCESS CONTROL &amp; KEY MANAGEMENT</span>
+              <h2>教師帳號管理與金鑰發放後台</h2>
+            </div>
+            <div class="bank-actions">
+              <button id="exportAuthUsersBtn" class="btn btn-primary" type="button">⬇️ 下載更新後的 auth_users.js</button>
+              <button id="resetLocalOverrideBtn" class="btn btn-ghost hidden" type="button">清除本機暫存名單</button>
+            </div>
+          </div>
+
+          <div class="admin-grid">
+            <div class="admin-notice">
+              <strong>使用說明：</strong>本後台採用信封加密機制（Envelope Encryption），新增帳號或重設密碼時只會把「課程主金鑰」以該用戶的個人密碼重新加密。在線部署時，修改完成後請點擊右上角<strong>「下載更新後的 auth_users.js」</strong>並覆蓋網站的 <code>data/auth_users.js</code> 檔案即可生效（無須重編整份課程密文）。
+            </div>
+
+            <div id="adminStatusBanner" class="admin-status-msg hidden"></div>
+
+            <div class="admin-card">
+              <h3>➕ 新增學生／教師授權帳號</h3>
+              <form id="addUserForm" class="admin-form" style="margin-top: 0.9rem;">
+                <div class="admin-field">
+                  <label for="newUsername">帳號名稱 (3–32位英文/數字)</label>
+                  <input type="text" id="newUsername" required placeholder="例如 student02">
+                </div>
+                <div class="admin-field">
+                  <label for="newDisplayName">顯示名稱</label>
+                  <input type="text" id="newDisplayName" required placeholder="例如 陳大文 (6A)">
+                </div>
+                <div class="admin-field">
+                  <label for="newUserRole">身份權限</label>
+                  <select id="newUserRole">
+                    <option value="student">學生 (唯讀研習)</option>
+                    <option value="admin">教師管理員 (可管理帳號)</option>
+                  </select>
+                </div>
+                <div class="admin-field">
+                  <label for="newUserPassword">初始密碼 (最少 6 位)</label>
+                  <input type="password" id="newUserPassword" required minlength="6" placeholder="輸入高強度密碼">
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-primary" style="width: 100%;">建立加密金鑰</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="admin-card">
+              <h3>👥 已授權帳號清單</h3>
+              <div class="admin-table-wrap" style="margin-top: 0.75rem;">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>帳號</th>
+                      <th>顯示名稱</th>
+                      <th>角色</th>
+                      <th>狀態</th>
+                      <th>迭代次數</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminUsersBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Encrypted Auth & Vault Bundles (ZERO plaintext course content or passwords) -->
+  <script defer src="data/auth_users.js"></script>
+  <script defer src="data/vault.enc.js"></script>
+  <script defer src="crypto-auth.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

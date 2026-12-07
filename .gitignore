@@ -1,0 +1,5 @@
+# Keep plaintext course data, source scripts, and plaintext passwords strictly local!
+_private_src/
+scripts/
+dist/
+*.log
