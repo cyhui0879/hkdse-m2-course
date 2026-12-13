@@ -1769,3 +1769,68 @@ html, body {
   padding: 0.35rem;
   border: 1px solid var(--border);
 }
+
+/* ---------- Procedural Question Generator ---------- */
+.gen-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius);
+  padding: 1.05rem 1.25rem;
+  margin-bottom: 1.2rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.gen-toolbar-info h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1.02rem;
+}
+
+.gen-toolbar-info p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.gen-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.gen-select {
+  padding: 0.48rem 0.78rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  max-width: 280px;
+}
+
+.q-gen-badge {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--success);
+}
+
+.q-gen-ref {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  padding: 0.2rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.topic-gen-shortcut {
+  margin-left: auto;
+}

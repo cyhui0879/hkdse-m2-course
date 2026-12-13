@@ -11,6 +11,8 @@
   let currentMvk = null;
   let eventsInitialized = false;
   let resetTargetUsername = null;
+  let generatedByTopic = {};
+  let genTemplateSelection = {};
 
   const defaultState = {
     view: 'dashboard',
@@ -211,7 +213,7 @@
     container.innerHTML = html;
     container.querySelectorAll('.sidebar-item').forEach(btn => {
       btn.addEventListener('click', () => {
-        openTopic(btn.dataset.topic, 'keypoints');
+        openTopic(btn.dataset.topic, state.view === 'topic' && state.topicTab === 'generator' ? 'generator' : 'keypoints');
       });
     });
   }
@@ -359,6 +361,61 @@
           `).join('')}
         </div>
       `;
+    } else if (state.topicTab === 'generator') {
+      const genApi = window.M2QuestionGenerator;
+      const tplList = genApi ? genApi.listTemplates(topic.id) : [];
+      const activeTpl = genTemplateSelection[topic.id] || 'random';
+      if ((!generatedByTopic[topic.id] || generatedByTopic[topic.id].length === 0) && genApi) {
+        const firstQ = genApi.generateForTopic(topic.id, activeTpl);
+        generatedByTopic[topic.id] = firstQ ? [firstQ] : [];
+      }
+      const genQs = generatedByTopic[topic.id] || [];
+
+      contentEl.innerHTML = `
+        <div class="gen-toolbar">
+          <div class="gen-toolbar-info">
+            <h3>🎲 Unit ${topic.number} · 隨機試題生成器（參考 HKDSE 評分標準）</h3>
+            <p>每次點擊皆會隨機變換參數與題型，並即時生成步驟題解及 HKEAA 風格「M/A」評分準則表。</p>
+          </div>
+          <div class="gen-controls-row">
+            <select id="genTemplateSelect" class="gen-select" aria-label="選擇題型模板">
+              <option value="random" ${activeTpl === 'random' ? 'selected' : ''}>全部題型隨機抽取 (${tplList.length} 種)</option>
+              ${tplList.map(t => `<option value="${t.key}" ${activeTpl === t.key ? 'selected' : ''}>${t.name}</option>`).join('')}
+            </select>
+            <button type="button" id="genSingleBtn" class="btn btn-primary">🎲 隨機生成 1 題</button>
+            <button type="button" id="genBatchBtn" class="btn btn-outline">📝 生成 3 題小測</button>
+            <button type="button" id="genExpandAllBtn" class="btn btn-ghost">全部展開</button>
+            <button type="button" id="genCollapseAllBtn" class="btn btn-ghost">全部收合</button>
+          </div>
+        </div>
+        <div id="genQuestionsContainer" class="questions-list">
+          ${genQs.length ? genQs.map(q => buildQuestionCardHTML(q, false)).join('') : '<div class="concept-card"><p>暫無可用生成器模板。</p></div>'}
+        </div>
+      `;
+
+      const tplSel = document.getElementById('genTemplateSelect');
+      if (tplSel) {
+        tplSel.addEventListener('change', () => {
+          genTemplateSelection[topic.id] = tplSel.value;
+        });
+      }
+      const runGenerate = count => {
+        if (!genApi) return;
+        const chosenTpl = tplSel ? tplSel.value : 'random';
+        genTemplateSelection[topic.id] = chosenTpl;
+        const batch = [];
+        for (let i = 0; i < count; i++) {
+          const item = genApi.generateForTopic(topic.id, chosenTpl);
+          if (item) batch.push(item);
+        }
+        generatedByTopic[topic.id] = batch;
+        renderTopicView();
+      };
+      document.getElementById('genSingleBtn').addEventListener('click', () => runGenerate(1));
+      document.getElementById('genBatchBtn').addEventListener('click', () => runGenerate(3));
+      document.getElementById('genExpandAllBtn').addEventListener('click', () => toggleScopeDrawers('#genQuestionsContainer', true));
+      document.getElementById('genCollapseAllBtn').addEventListener('click', () => toggleScopeDrawers('#genQuestionsContainer', false));
+      bindQuestionCardEvents(contentEl);
     } else {
       const topicQs = questions
         .filter(q => q.topicId === topic.id)
@@ -381,7 +438,7 @@
           ? topicQs.filter(q => !q.isOfficialDse)
           : topicQs.filter(q => String(q.dseYear || '') === activeYear);
 
-      const yearBarHtml = (yearsInTopic.length > 0 || drillCnt > 0) ? `
+      const yearBarHtml = `
         <div class="topic-year-bar">
           <span class="topic-year-label">📅 按相關 DSE 年份篩選本課題實戰題：</span>
           <div class="filter-pills" id="topicYearFilterPills">
@@ -391,9 +448,10 @@
               return `<button class="chip ${activeYear === yr ? 'active' : ''}" data-yr="${yr}">${yr} DSE (${cnt})</button>`;
             }).join('')}
             ${drillCnt > 0 ? `<button class="chip ${activeYear === 'drill' ? 'active' : ''}" data-yr="drill">精選模擬 (${drillCnt})</button>` : ''}
+            <button type="button" class="btn btn-outline btn-xs topic-gen-shortcut" id="jumpToGeneratorBtn">🎲 隨機生成新題</button>
           </div>
         </div>
-      ` : '';
+      `;
 
       contentEl.innerHTML = `${yearBarHtml}<div class="questions-list">${displayedQs.map(q => buildQuestionCardHTML(q)).join('')}</div>`;
       contentEl.querySelectorAll('#topicYearFilterPills .chip').forEach(btn => {
@@ -402,6 +460,14 @@
           renderTopicView();
         });
       });
+      const jumpGen = document.getElementById('jumpToGeneratorBtn');
+      if (jumpGen) {
+        jumpGen.addEventListener('click', () => {
+          state.topicTab = 'generator';
+          saveState();
+          renderTopicView();
+        });
+      }
       bindQuestionCardEvents(contentEl);
     }
 
@@ -437,35 +503,43 @@
             <span class="q-code">${q.code}</span>
             ${q.dseYear
               ? `<span class="q-year">📅 ${q.dseYear} DSE</span>`
-              : `<span class="q-year q-drill-badge">🎯 精選模擬練習</span>`}
+              : q.isGenerated
+                ? `<span class="q-year q-gen-badge">🎲 隨機生成練習</span>`
+                : `<span class="q-year q-drill-badge">🎯 精選模擬練習</span>`}
             <span class="q-section">${q.sectionLabel}</span>
             <span class="q-marks">${q.marks} 分</span>
             <span class="q-diff">${({ 1: '基礎', 2: '進階', 3: '挑戰' }[q.difficulty] || String(q.difficulty || '進階'))}</span>
             ${showTopicLink && topicObj ? `<button class="toggle-pill jump-topic-btn" data-topic="${topicObj.id}">Unit ${topicObj.number} ${topicObj.title.replace(/\$e\$/g, 'e')}</button>` : ''}
           </div>
-          <div class="q-controls">
-            <button class="toggle-pill star-btn ${isBookmarked ? 'active-star' : ''}" data-qid="${q.id}">
-              ${isBookmarked ? '★ 已收藏' : '☆ 收藏'}
-            </button>
-            <button class="toggle-pill master-btn ${isMastered ? 'active-master' : ''}" data-qid="${q.id}">
-              ${isMastered ? '✓ 已掌握' : '標記掌握'}
-            </button>
-          </div>
+          ${q.isGenerated ? `
+            <div class="q-controls">
+              <span class="q-gen-ref">📌 ${q.templateRef || '參考 DSE 題型'}</span>
+            </div>
+          ` : `
+            <div class="q-controls">
+              <button class="toggle-pill star-btn ${isBookmarked ? 'active-star' : ''}" data-qid="${q.id}">
+                ${isBookmarked ? '★ 已收藏' : '☆ 收藏'}
+              </button>
+              <button class="toggle-pill master-btn ${isMastered ? 'active-master' : ''}" data-qid="${q.id}">
+                ${isMastered ? '✓ 已掌握' : '標記掌握'}
+              </button>
+            </div>
+          `}
         </div>
         <h3 class="q-title">${q.title}</h3>
         <div class="q-statement">${q.statement}</div>
         <div class="q-action-row">
           <button class="btn btn-outline toggle-hint-btn" data-qid="${q.id}">💡 顯示解題提示</button>
-          ${q.markingScheme ? `<button class="btn btn-primary toggle-ms-btn" data-qid="${q.id}">📋 官方評分準則 (MS)</button>` : ''}
-          ${q.candidatePerformance ? `<button class="btn btn-outline toggle-cp-btn" data-qid="${q.id}">📊 考生表現 (CP)</button>` : ''}
           ${q.solution ? `<button class="btn btn-primary toggle-sol-btn" data-qid="${q.id}">📖 查看詳細題解</button>` : ''}
+          ${q.markingScheme ? `<button class="btn ${q.isGenerated ? 'btn-outline' : 'btn-primary'} toggle-ms-btn" data-qid="${q.id}">📋 ${q.isGenerated ? '參考 DSE 評分準則 (MS)' : '官方評分準則 (MS)'}</button>` : ''}
+          ${q.candidatePerformance ? `<button class="btn btn-outline toggle-cp-btn" data-qid="${q.id}">📊 考生表現 (CP)</button>` : ''}
         </div>
         <div class="q-drawer q-hint hidden" id="hint-${q.id}">
           <strong>思路提示：</strong>${q.hint}
         </div>
         ${q.markingScheme ? `
           <div class="q-drawer q-ms hidden" id="ms-${q.id}">
-            <div class="q-drawer-head"><strong>📋 HKEAA 官方評分準則與詳解 (${q.code})</strong></div>
+            <div class="q-drawer-head"><strong>📋 ${q.isGenerated ? `參考 HKDSE 評分準則 (${q.code} · ${q.templateRef})` : `HKEAA 官方評分準則與詳解 (${q.code})`}</strong></div>
             ${q.markingScheme}
           </div>
         ` : ''}
@@ -487,11 +561,27 @@
   }
 
   const DRAWER_BUTTON_CONFIG = [
-    { sel: '.toggle-hint-btn', prefix: 'hint', showText: '💡 顯示解題提示', hideText: '💡 隱藏解題提示' },
-    { sel: '.toggle-ms-btn', prefix: 'ms', showText: '📋 官方評分準則 (MS)', hideText: '📋 收合評分準則 (MS)' },
-    { sel: '.toggle-cp-btn', prefix: 'cp', showText: '📊 考生表現 (CP)', hideText: '📊 收合考生表現 (CP)' },
-    { sel: '.toggle-sol-btn', prefix: 'sol', showText: '📖 查看詳細題解', hideText: '📖 收合詳細題解' }
+    { sel: '.toggle-hint-btn', prefix: 'hint', drawerCls: 'q-hint', showText: '💡 顯示解題提示', hideText: '💡 隱藏解題提示' },
+    { sel: '.toggle-ms-btn', prefix: 'ms', drawerCls: 'q-ms', showText: '📋 官方評分準則 (MS)', hideText: '📋 收合評分準則 (MS)' },
+    { sel: '.toggle-cp-btn', prefix: 'cp', drawerCls: 'q-cp', showText: '📊 考生表現 (CP)', hideText: '📊 收合考生表現 (CP)' },
+    { sel: '.toggle-sol-btn', prefix: 'sol', drawerCls: 'q-solution', showText: '📖 查看詳細題解', hideText: '📖 收合詳細題解' }
   ];
+
+  function toggleScopeDrawers(containerSel, expand) {
+    DRAWER_BUTTON_CONFIG.slice(1).forEach(cfg => {
+      document.querySelectorAll(`${containerSel} .${cfg.drawerCls}`).forEach(el => {
+        el.classList.toggle('hidden', !expand);
+        if (expand) renderMath(el);
+      });
+      document.querySelectorAll(`${containerSel} ${cfg.sel}`).forEach(btn => {
+        if (cfg.prefix === 'ms' && btn.closest('.question-card')?.querySelector('.q-gen-badge')) {
+          btn.textContent = expand ? '📋 收合評分準則 (MS)' : '📋 參考 DSE 評分準則 (MS)';
+        } else {
+          btn.textContent = expand ? cfg.hideText : cfg.showText;
+        }
+      });
+    });
+  }
 
   function bindQuestionCardEvents(scopeEl) {
     DRAWER_BUTTON_CONFIG.forEach(cfg => {
@@ -500,7 +590,11 @@
           const box = document.getElementById(`${cfg.prefix}-${btn.dataset.qid}`);
           if (!box) return;
           const hidden = box.classList.toggle('hidden');
-          btn.textContent = hidden ? cfg.showText : cfg.hideText;
+          if (cfg.prefix === 'ms' && btn.closest('.question-card')?.querySelector('.q-gen-badge')) {
+            btn.textContent = hidden ? '📋 參考 DSE 評分準則 (MS)' : cfg.hideText;
+          } else {
+            btn.textContent = hidden ? cfg.showText : cfg.hideText;
+          }
           if (!hidden) renderMath(box);
         });
       });
@@ -1213,18 +1307,6 @@
       document.getElementById(id).addEventListener('change', renderPastPapersView);
     });
 
-    const toggleScopeDrawers = (containerSel, expand) => {
-      DRAWER_BUTTON_CONFIG.slice(1).forEach(cfg => {
-        document.querySelectorAll(`${containerSel} .q-${cfg.prefix}`).forEach(el => {
-          el.classList.toggle('hidden', !expand);
-          if (expand) renderMath(el);
-        });
-        document.querySelectorAll(`${containerSel} ${cfg.sel}`).forEach(btn => {
-          btn.textContent = expand ? cfg.hideText : cfg.showText;
-        });
-      });
-    };
-
     document.getElementById('expandAllPastPapersBtn').addEventListener('click', () => {
       toggleScopeDrawers('#ppQuestionsContainer', true);
     });
@@ -1384,6 +1466,8 @@
     window.M2Auth.clearSession();
     topics = [];
     questions = [];
+    generatedByTopic = {};
+    genTemplateSelection = {};
     currentUser = null;
     if (currentMvk) {
       currentMvk.fill(0);
