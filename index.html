@@ -29,9 +29,12 @@
             <p class="auth-sub">Protected Study Portal · 需授權登入後解密瀏覽</p>
           </div>
         </div>
-        <button id="authThemeToggle" class="icon-btn" type="button" title="切換深色 / 淺色模式" aria-label="切換深色或淺色模式">
-          <span id="authThemeIcon">🌙</span>
-        </button>
+        <div class="auth-top-actions">
+          <button id="authLangToggle" class="lang-btn" type="button" title="Switch Language / 切換語言">EN</button>
+          <button id="authThemeToggle" class="icon-btn" type="button" title="切換深色 / 淺色模式" aria-label="切換深色或淺色模式">
+            <span id="authThemeIcon">🌙</span>
+          </button>
+        </div>
       </div>
 
       <div class="auth-badge-row">
@@ -103,6 +106,7 @@
           <span class="user-pill-name" id="userDisplayName">使用者</span>
           <span class="user-role-tag" id="userRoleTag">學生</span>
         </span>
+        <button id="langToggle" class="lang-btn" type="button" title="Switch Language / 切換語言">EN</button>
         <button id="themeToggle" class="icon-btn" title="切換深色 / 淺色模式" aria-label="切換深色或淺色模式">
           <span id="themeIcon">🌙</span>
         </button>
@@ -332,36 +336,36 @@
               </div>
 
               <div class="control-group">
-                <label>切點位置 $x_0 = <span id="x0Val">1.0</span>$</label>
+                <label><span id="labX0Text">切點位置 $x_0 = $</span> <span id="x0Val">1.0</span></label>
                 <input type="range" id="labX0" min="-3.5" max="3.5" step="0.1" value="1.0">
               </div>
 
               <div class="control-row">
                 <div class="control-group">
-                  <label>積分下限 $a = <span id="aVal">0.0</span>$</label>
+                  <label><span id="labAText">積分下限 $a = $</span> <span id="aVal">0.0</span></label>
                   <input type="range" id="labA" min="-3.5" max="3.5" step="0.1" value="0.0">
                 </div>
                 <div class="control-group">
-                  <label>積分上限 $b = <span id="bVal">2.0</span>$</label>
+                  <label><span id="labBText">積分上限 $b = $</span> <span id="bVal">2.0</span></label>
                   <input type="range" id="labB" min="-3.5" max="3.5" step="0.1" value="2.0">
                 </div>
               </div>
 
               <div class="lab-readout" id="labReadout">
-                <div><span>函數值 $f(x_0)$</span><strong id="readFx">—</strong></div>
-                <div><span>切線斜率 $f'(x_0)$</span><strong id="readDfx">—</strong></div>
-                <div><span>二階導數 $f''(x_0)$</span><strong id="readD2fx">—</strong></div>
-                <div><span>定積分 $\int_a^b f(x)dx$</span><strong id="readInt">—</strong></div>
+                <div><span id="readFxLabel">函數值 $f(x_0)$</span><strong id="readFx">—</strong></div>
+                <div><span id="readDfxLabel">切線斜率 $f'(x_0)$</span><strong id="readDfx">—</strong></div>
+                <div><span id="readD2fxLabel">二階導數 $f''(x_0)$</span><strong id="readD2fx">—</strong></div>
+                <div><span id="readIntLabel">定積分 $\int_a^b f(x)dx$</span><strong id="readInt">—</strong></div>
               </div>
             </div>
 
             <div class="lab-canvas-wrap">
               <canvas id="calcCanvas" width="640" height="420"></canvas>
               <div class="canvas-legend">
-                <span><i class="dot dot-fn"></i> 原函數 $y=f(x)$</span>
-                <span><i class="dot dot-tan"></i> 切線 (Tangent)</span>
-                <span><i class="dot dot-pos"></i> 正面積 ($f>0$)</span>
-                <span><i class="dot dot-neg"></i> 負面積 ($f<0$)</span>
+                <span><i class="dot dot-fn"></i> <span id="legendFnText">原函數 $y=f(x)$</span></span>
+                <span><i class="dot dot-tan"></i> <span id="legendTanText">切線 (Tangent)</span></span>
+                <span><i class="dot dot-pos"></i> <span id="legendPosText">正面積 ($f>0$)</span></span>
+                <span><i class="dot dot-neg"></i> <span id="legendNegText">負面積 ($f<0$)</span></span>
               </div>
             </div>
           </div>
@@ -451,6 +455,7 @@
   </div>
 
   <!-- Encrypted Auth & Vault Bundles (ZERO plaintext course content or passwords) -->
+  <script defer src="i18n.js"></script>
   <script defer src="data/auth_users.js"></script>
   <script defer src="data/vault.enc.js"></script>
   <script defer src="crypto-auth.js"></script>

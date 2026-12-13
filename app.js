@@ -7,12 +7,67 @@
 
   let topics = [];
   let questions = [];
+  let vaultEn = { topics: {}, questions: {}, pastPapers: {} };
   let currentUser = null;
   let currentMvk = null;
   let eventsInitialized = false;
   let resetTargetUsername = null;
   let generatedByTopic = {};
   let genTemplateSelection = {};
+
+  function currentLang() {
+    return window.M2_I18N ? window.M2_I18N.getLang() : 'zh';
+  }
+
+  function i18nT(key, vars) {
+    return window.M2_I18N ? window.M2_I18N.t(key, vars) : key;
+  }
+
+  function translateDiffLabel(diffVal) {
+    const raw = { 1: '基礎', 2: '進階', 3: '挑戰' }[diffVal] || String(diffVal || '進階');
+    if (raw === '基礎' || raw === 'Foundation') return i18nT('diffBase');
+    if (raw === '挑戰' || raw === 'Challenging') return i18nT('diffHard');
+    return i18nT('diffInter');
+  }
+
+  function tTopic(topicObj) {
+    if (!topicObj || currentLang() !== 'en') return topicObj;
+    const ov = vaultEn && vaultEn.topics ? vaultEn.topics[topicObj.id] : null;
+    if (!ov) return topicObj;
+    return {
+      ...topicObj,
+      categoryLabel: ov.categoryLabel || topicObj.categoryLabel,
+      title: ov.title || topicObj.title,
+      dseWeight: ov.dseWeight || topicObj.dseWeight,
+      summary: ov.summary || topicObj.summary,
+      keyPoints: (topicObj.keyPoints || []).map((kp, idx) => {
+        const kpEn = ov.keyPoints && ov.keyPoints[idx];
+        return kpEn ? { ...kp, ...kpEn } : kp;
+      }),
+      difficulties: (topicObj.difficulties || []).map((d, idx) => {
+        const dEn = ov.difficulties && ov.difficulties[idx];
+        return dEn ? { ...d, ...dEn } : d;
+      })
+    };
+  }
+
+  function tQuestion(q) {
+    if (!q || currentLang() !== 'en') return q;
+    if (q.isGenerated && q.en) {
+      return { ...q, ...q.en };
+    }
+    const ov = q.isOfficialDse
+      ? (vaultEn && vaultEn.pastPapers ? vaultEn.pastPapers[q.id] : null)
+      : (vaultEn && vaultEn.questions ? vaultEn.questions[q.id] : null);
+    const secLabel = (ov && ov.sectionLabel) || (q.section === 'A' ? i18nT('secALabel') : i18nT('secBLabel'));
+    const diffLabel = (ov && ov.difficulty) || translateDiffLabel(q.difficulty);
+    return {
+      ...q,
+      ...(ov || {}),
+      sectionLabel: secLabel,
+      difficulty: diffLabel
+    };
+  }
 
   const defaultState = {
     view: 'dashboard',
@@ -141,6 +196,7 @@
     if (viewName === 'lab') {
       renderFormulaSheet();
       drawLabCanvas();
+      renderMath(document.getElementById('view-lab'));
     }
     if (viewName === 'admin') renderAdminView();
 
@@ -171,12 +227,12 @@
 
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (barEl) barEl.style.width = `${pct}%`;
-    if (metaEl) metaEl.textContent = `已掌握 ${masteredCount} / ${total} 題 DSE 題目`;
+    if (metaEl) metaEl.textContent = i18nT('overallMeta', { done: masteredCount, total });
     if (heroBmEl) heroBmEl.textContent = String(bookmarkedCount);
     if (heroTopicsEl) heroTopicsEl.textContent = String(topics.length);
     if (heroDiffEl) heroDiffEl.textContent = String(totalDifficulties);
     if (heroQEl) heroQEl.textContent = String(total);
-    if (goToBankBtn) goToBankBtn.textContent = `瀏覽全套 DSE 題庫 (${total} 題)`;
+    if (goToBankBtn) goToBankBtn.textContent = currentLang() === 'en' ? `${i18nT('goToBankBtn')} (${total})` : `瀏覽全套 DSE 題庫 (${total} 題)`;
   }
 
   // ---------- Sidebar Rendering ----------
@@ -185,16 +241,17 @@
     if (!container) return;
 
     const groups = [
-      { key: 'algebra', label: '代數與三角 (Units 01–03)' },
-      { key: 'calculus', label: '微積分 (Units 04–08)' },
-      { key: 'linear', label: '矩陣與向量 (Units 09–10)' }
+      { key: 'algebra', label: `${i18nT('catAlgebra')} (Units 01–03)` },
+      { key: 'calculus', label: `${i18nT('catCalculus')} (Units 04–08)` },
+      { key: 'linear', label: `${i18nT('catLinear')} (Units 09–10)` }
     ];
 
     let html = '';
     groups.forEach(group => {
       const items = topics.filter(t => t.category === group.key);
       html += `<div class="sidebar-group-title">${group.label}</div>`;
-      items.forEach(t => {
+      items.forEach(rawT => {
+        const t = tTopic(rawT);
         const tQuestions = questions.filter(q => q.topicId === t.id);
         const doneCount = tQuestions.filter(q => state.mastered[q.id]).length;
         const allDone = tQuestions.length > 0 && doneCount === tQuestions.length;
@@ -227,29 +284,298 @@
     renderSidebar();
   }
 
+  // ---------- Static Localization & Language Switch ----------
+  function setSelOptText(sel, val, text) {
+    if (!sel) return;
+    const opt = Array.from(sel.options).find(o => o.value === val);
+    if (opt) opt.textContent = text;
+  }
+
+  function applyStaticTranslations() {
+    if (!window.M2_I18N) return;
+    document.documentElement.lang = i18nT('htmlLang');
+
+    const authLangBtn = document.getElementById('authLangToggle');
+    const appLangBtn = document.getElementById('langToggle');
+    [authLangBtn, appLangBtn].forEach(btn => {
+      if (btn) {
+        btn.textContent = i18nT('langBtnLabel');
+        btn.title = i18nT('langBtnTitle');
+      }
+    });
+
+    // Auth Gate
+    if (!currentUser) {
+      document.title = i18nT('authPageTitle');
+    }
+    const authTitleEl = document.querySelector('#authGate h1');
+    if (authTitleEl) authTitleEl.textContent = i18nT('authTitle');
+    const authSubEl = document.querySelector('#authGate .auth-sub');
+    if (authSubEl) authSubEl.textContent = i18nT('authSub');
+    const pillEnc = document.querySelector('#authGate .auth-badge-row .auth-sec-pill:not(.muted)');
+    if (pillEnc) pillEnc.textContent = i18nT('authPillEnc');
+    const pillNoindex = document.querySelector('#authGate .auth-badge-row .auth-sec-pill.muted');
+    if (pillNoindex) pillNoindex.textContent = i18nT('authPillNoindex');
+    const lblUser = document.querySelector('label[for="loginUsername"]');
+    if (lblUser) lblUser.textContent = i18nT('loginUserLabel');
+    const inpUser = document.getElementById('loginUsername');
+    if (inpUser) inpUser.placeholder = i18nT('loginUserPh');
+    const lblPw = document.querySelector('label[for="loginPassword"]');
+    if (lblPw) lblPw.textContent = i18nT('loginPwLabel');
+    const inpPw = document.getElementById('loginPassword');
+    if (inpPw) inpPw.placeholder = i18nT('loginPwPh');
+    const eyeBtn = document.getElementById('togglePwVisibility');
+    if (eyeBtn) eyeBtn.setAttribute('aria-label', i18nT('togglePwAria'));
+    const submitBtn = document.getElementById('loginSubmitBtn');
+    if (submitBtn && !submitBtn.disabled) submitBtn.textContent = i18nT('loginSubmitBtn');
+    const authFootnote = document.querySelector('#authGate .auth-footnote');
+    if (authFootnote) authFootnote.textContent = i18nT('authFootnote');
+    const authThemeBtn = document.getElementById('authThemeToggle');
+    if (authThemeBtn) {
+      authThemeBtn.title = i18nT('themeToggleTitle');
+      authThemeBtn.setAttribute('aria-label', i18nT('themeToggleTitle'));
+    }
+
+    // Protected App Shell
+    const navMap = {
+      dashboard: 'navDashboard',
+      topic: 'navTopic',
+      pastpapers: 'navPastPapers',
+      bank: 'navBank',
+      lab: 'navLab',
+      admin: 'navAdmin'
+    };
+    document.querySelectorAll('.main-nav .nav-pill').forEach(btn => {
+      const k = navMap[btn.dataset.view];
+      if (k) btn.textContent = i18nT(k);
+    });
+    const searchInput = document.getElementById('globalSearch');
+    if (searchInput) searchInput.placeholder = i18nT('searchPh');
+    const themeToggle = document.getElementById('themeToggle');
+    if (themeToggle) {
+      themeToggle.title = i18nT('themeToggleTitle');
+      themeToggle.setAttribute('aria-label', i18nT('themeToggleTitle'));
+    }
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) {
+      logoutBtn.textContent = i18nT('logoutBtn');
+      logoutBtn.title = i18nT('logoutTitle');
+    }
+    if (currentUser) {
+      const roleTag = document.getElementById('userRoleTag');
+      if (roleTag) roleTag.textContent = currentUser.role === 'admin' ? i18nT('roleAdmin') : i18nT('roleStudent');
+    }
+    const progLbl = document.querySelector('.sidebar-progress .progress-label');
+    if (progLbl) progLbl.textContent = i18nT('sidebarProgressLabel');
+    const randBtn = document.getElementById('randomQuestionBtn');
+    if (randBtn) randBtn.textContent = i18nT('randomQuestionBtn');
+
+    // Search banner
+    const searchEyebrow = document.querySelector('#searchResultsView .eyebrow');
+    if (searchEyebrow) searchEyebrow.textContent = i18nT('searchEyebrow');
+    const clearSearchEl = document.getElementById('clearSearchBtn');
+    if (clearSearchEl) clearSearchEl.textContent = i18nT('clearSearchBtn');
+
+    // Dashboard static labels
+    const statLabels = ['statTopics', 'statDiff', 'statQuestions', 'statBookmarked'];
+    document.querySelectorAll('#view-dashboard .hero-stats .stat-label').forEach((el, idx) => {
+      if (statLabels[idx]) el.textContent = i18nT(statLabels[idx]);
+    });
+    const goToPpBtn = document.getElementById('goToPastPapersBtn');
+    if (goToPpBtn) goToPpBtn.textContent = i18nT('goToPastPapersBtn');
+    const roadmapH2 = document.querySelector('#view-dashboard .section-header h2');
+    if (roadmapH2) roadmapH2.textContent = i18nT('roadmapTitle');
+
+    // Topic Tabs
+    const tabMap = { keypoints: 'tabKeypoints', difficulties: 'tabDifficulties', questions: 'tabQuestions', generator: 'tabGenerator' };
+    document.querySelectorAll('#view-topic .topic-tab').forEach(btn => {
+      if (tabMap[btn.dataset.tab]) btn.textContent = i18nT(tabMap[btn.dataset.tab]);
+    });
+
+    // Past Papers Hub controls
+    const ppH2 = document.querySelector('#view-pastpapers h2');
+    if (ppH2) ppH2.textContent = i18nT('ppTitle');
+    const expPp = document.getElementById('expandAllPastPapersBtn');
+    if (expPp) expPp.textContent = i18nT('expandAllSol');
+    const colPp = document.getElementById('collapseAllPastPapersBtn');
+    if (colPp) colPp.textContent = i18nT('collapseAllSol');
+    const ppYrBtn = document.querySelector('#ppModeTabs button[data-pp-mode="year"]');
+    if (ppYrBtn) ppYrBtn.textContent = i18nT('ppModeYear');
+    const ppTopBtn = document.querySelector('#ppModeTabs button[data-pp-mode="topic"]');
+    if (ppTopBtn) ppTopBtn.textContent = i18nT('ppModeTopic');
+    const ppSec = document.getElementById('ppFilterSection');
+    setSelOptText(ppSec, 'all', i18nT('filterSecAll'));
+    setSelOptText(ppSec, 'A', i18nT('filterSecA'));
+    setSelOptText(ppSec, 'B', i18nT('filterSecB'));
+    const ppStat = document.getElementById('ppFilterStatus');
+    setSelOptText(ppStat, 'all', i18nT('filterStatAll'));
+    setSelOptText(ppStat, 'unmastered', i18nT('filterStatUnmastered'));
+    setSelOptText(ppStat, 'mastered', i18nT('filterStatMastered'));
+    setSelOptText(ppStat, 'bookmarked', i18nT('filterStatBookmarked'));
+
+    // Bank controls
+    const bankH2 = document.querySelector('#view-bank h2');
+    if (bankH2) bankH2.textContent = i18nT('bankTitle');
+    const expBank = document.getElementById('expandAllSolutionsBtn');
+    if (expBank) expBank.textContent = i18nT('expandAllSol');
+    const colBank = document.getElementById('collapseAllSolutionsBtn');
+    if (colBank) colBank.textContent = i18nT('collapseAllSol');
+    const fSec = document.getElementById('filterSection');
+    setSelOptText(fSec, 'all', i18nT('filterSecAll'));
+    setSelOptText(fSec, 'A', i18nT('filterSecA'));
+    setSelOptText(fSec, 'B', i18nT('filterSecB'));
+    const fDiff = document.getElementById('filterDifficulty');
+    setSelOptText(fDiff, 'all', i18nT('bankAllDiff'));
+    setSelOptText(fDiff, '基礎', i18nT('diffBase'));
+    setSelOptText(fDiff, '進階', i18nT('diffInter'));
+    setSelOptText(fDiff, '挑戰', i18nT('diffHard'));
+    const fStat = document.getElementById('filterStatus');
+    setSelOptText(fStat, 'all', i18nT('filterStatAll'));
+    setSelOptText(fStat, 'unmastered', i18nT('filterStatUnmastered'));
+    setSelOptText(fStat, 'mastered', i18nT('filterStatMastered'));
+    setSelOptText(fStat, 'bookmarked', i18nT('filterStatBookmarked'));
+
+    // Lab & Formulas
+    const labH2 = document.querySelector('#view-lab > .section-header h2');
+    if (labH2) labH2.textContent = i18nT('labTitle');
+    const labCtrlH3 = document.querySelector('#view-lab .lab-controls h3');
+    if (labCtrlH3) labCtrlH3.textContent = i18nT('labExplorerTitle');
+    const labDesc = document.querySelector('#view-lab .lab-desc');
+    if (labDesc) labDesc.textContent = i18nT('labExplorerDesc');
+    const lblLabFn = document.querySelector('label[for="labFunction"]');
+    if (lblLabFn) lblLabFn.textContent = i18nT('labFnLabel');
+    const labFnSel = document.getElementById('labFunction');
+    setSelOptText(labFnSel, 'cubic', i18nT('labOptCubic'));
+    setSelOptText(labFnSel, 'trig', i18nT('labOptTrig'));
+    setSelOptText(labFnSel, 'exp', i18nT('labOptExp'));
+    setSelOptText(labFnSel, 'rational', i18nT('labOptRat'));
+    const labPairs = [
+      ['labX0Text', 'labX0Label'],
+      ['labAText', 'labALabel'],
+      ['labBText', 'labBLabel'],
+      ['readFxLabel', 'readFxLabel'],
+      ['readDfxLabel', 'readDfxLabel'],
+      ['readD2fxLabel', 'readD2fxLabel'],
+      ['readIntLabel', 'readIntLabel'],
+      ['legendFnText', 'legendFn'],
+      ['legendTanText', 'legendTan'],
+      ['legendPosText', 'legendPos'],
+      ['legendNegText', 'legendNeg']
+    ];
+    labPairs.forEach(([id, k]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = i18nT(k);
+    });
+    const formulaH3 = document.querySelector('#view-lab .formula-sheet-section h3');
+    if (formulaH3) formulaH3.textContent = i18nT('formulaTitle');
+    const printBtn = document.getElementById('printFormulaBtn');
+    if (printBtn) printBtn.textContent = i18nT('printFormulaBtn');
+
+    // Admin
+    const adminH2 = document.querySelector('#view-admin > .section-header h2');
+    if (adminH2) adminH2.textContent = i18nT('adminTitle');
+    const expAuthBtn = document.getElementById('exportAuthUsersBtn');
+    if (expAuthBtn) expAuthBtn.textContent = i18nT('adminExportBtn');
+    const rstOvBtn = document.getElementById('resetLocalOverrideBtn');
+    if (rstOvBtn) rstOvBtn.textContent = i18nT('adminResetOverrideBtn');
+    const adminNotice = document.querySelector('#view-admin .admin-notice');
+    if (adminNotice) adminNotice.innerHTML = i18nT('adminNoticeHtml');
+    const adminCardsH3 = document.querySelectorAll('#view-admin .admin-card h3');
+    if (adminCardsH3[0]) adminCardsH3[0].textContent = i18nT('adminCreateTitle');
+    if (adminCardsH3[1]) adminCardsH3[1].textContent = i18nT('adminListTitle');
+    const lblNewU = document.querySelector('label[for="newUsername"]');
+    if (lblNewU) lblNewU.textContent = i18nT('adminUserLabel');
+    const inpNewU = document.getElementById('newUsername');
+    if (inpNewU) inpNewU.placeholder = i18nT('adminUserPh');
+    const lblNewD = document.querySelector('label[for="newDisplayName"]');
+    if (lblNewD) lblNewD.textContent = i18nT('adminDispLabel');
+    const inpNewD = document.getElementById('newDisplayName');
+    if (inpNewD) inpNewD.placeholder = i18nT('adminDispPh');
+    const lblNewR = document.querySelector('label[for="newUserRole"]');
+    if (lblNewR) lblNewR.textContent = i18nT('adminRoleLabel');
+    const selNewR = document.getElementById('newUserRole');
+    setSelOptText(selNewR, 'student', i18nT('adminRoleStu'));
+    setSelOptText(selNewR, 'admin', i18nT('adminRoleAdm'));
+    const lblNewPw = document.querySelector('label[for="newUserPassword"]');
+    if (lblNewPw) lblNewPw.textContent = i18nT('adminPwLabel');
+    const inpNewPw = document.getElementById('newUserPassword');
+    if (inpNewPw) inpNewPw.placeholder = i18nT('adminPwPh');
+    const addSubmitBtn = document.querySelector('#addUserForm button[type="submit"]');
+    if (addSubmitBtn) addSubmitBtn.textContent = i18nT('adminCreateBtn');
+    const thKeys = ['thUser', 'thDisp', 'thRole', 'thStatus', 'thIter', 'thAction'];
+    document.querySelectorAll('#view-admin .admin-table thead th').forEach((th, idx) => {
+      if (thKeys[idx]) th.textContent = i18nT(thKeys[idx]);
+    });
+  }
+
+  function toggleLanguage() {
+    if (!window.M2_I18N) return;
+    const next = currentLang() === 'en' ? 'zh' : 'en';
+    window.M2_I18N.setLang(next);
+    applyStaticTranslations();
+    if (!currentUser) return;
+
+    hydrateProtectedShellCopy();
+    updateProgressUI();
+    renderSidebar();
+    if (state.view !== 'dashboard') renderDashboard();
+
+    // Preserve active topic/year filters while updating labels
+    const fTopicEl = document.getElementById('filterTopic');
+    const savedTopic = fTopicEl ? fTopicEl.value : 'all';
+    const fYearEl = document.getElementById('filterYear');
+    const savedYear = fYearEl ? fYearEl.value : 'all';
+    populateTopicFilter(true);
+    populateYearFilter(true);
+    if (fTopicEl) fTopicEl.value = savedTopic;
+    if (fYearEl) fYearEl.value = savedYear;
+
+    const formulaGrid = document.getElementById('formulaSheetGrid');
+    if (formulaGrid) formulaGrid.dataset.rendered = '0';
+
+    const searchInput = document.getElementById('globalSearch');
+    const searchView = document.getElementById('searchResultsView');
+    if (searchInput && searchView && !searchView.classList.contains('hidden') && searchInput.value.trim()) {
+      performSearch(searchInput.value);
+    } else if (state.view === 'dashboard') {
+      renderDashboard();
+    } else if (state.view === 'topic') {
+      renderTopicView();
+    } else if (state.view === 'pastpapers') {
+      renderPastPapersView();
+    } else if (state.view === 'bank') {
+      renderBankView();
+    } else if (state.view === 'lab') {
+      renderFormulaSheet();
+      drawLabCanvas();
+      renderMath(document.getElementById('view-lab'));
+    } else if (state.view === 'admin') {
+      renderAdminView();
+    }
+  }
+
   // ---------- Dashboard View ----------
   function hydrateProtectedShellCopy() {
-    document.title = 'HKDSE M2 數理研習室 | 高中數學延伸部分單元二（代數與微積分）';
+    document.title = i18nT('appPageTitle');
     document.getElementById('brandBadge').textContent = 'M2';
-    document.getElementById('brandTitle').textContent = 'HKDSE M2 數理研習室';
-    document.getElementById('brandSub').textContent = '代數與微積分加密課程平台';
+    document.getElementById('brandTitle').textContent = i18nT('brandTitle');
+    document.getElementById('brandSub').textContent = i18nT('brandSub');
 
-    document.getElementById('heroTag').textContent = 'HKDSE 數學延伸部分單元二 (Algebra & Calculus)';
-    document.getElementById('heroTitle').textContent = '系統化攻克 M2：從概念重點、常犯陷阱到 DSE 實戰';
-    document.getElementById('heroSubtitle').textContent =
-      '涵蓋全港文憑試 M2 十大核心課題，每個單元均設有「課題重點公式」、「考生高危難點與糾錯」及「甲／乙部 DSE 題型詳解」，助你穩奪 5**。';
-    document.getElementById('startFirstTopicBtn').textContent = '開始研習：Unit 01 數學歸納法';
+    document.getElementById('heroTag').textContent = i18nT('heroTag');
+    document.getElementById('heroTitle').textContent = i18nT('heroTitle');
+    document.getElementById('heroSubtitle').textContent = i18nT('heroSubtitle');
+    document.getElementById('startFirstTopicBtn').textContent = i18nT('startFirstTopicBtn');
 
     const bp = document.getElementById('examBlueprint');
     if (bp) {
       bp.innerHTML = `
         <div class="blueprint-card">
-          <h3>📝 甲部 (Section A · 約 50 分)</h3>
-          <p>短題目為主（通常 8–10 題，每題 4–7 分）。必考熱點包括：<strong>數學歸納法、二項式定理、三角恆等式與方程、極限與基本原則求導、基礎積分與簡單矩陣運算</strong>。講求速度與符號零失誤。</p>
+          <h3>${i18nT('bpSecATitle')}</h3>
+          <p>${i18nT('bpSecADesc')}</p>
         </div>
         <div class="blueprint-card">
-          <h3>🎯 乙部 (Section B · 約 50 分)</h3>
-          <p>長題目共 4 題（每題 11–14 分）。傳統四大壓軸領域為：<strong>微分的應用（極值／漸近線／變率）、定積分應用（對稱性／面積／旋轉體體積）、三元線性方程組討論、3D 空間向量幾何</strong>。</p>
+          <h3>${i18nT('bpSecBTitle')}</h3>
+          <p>${i18nT('bpSecBDesc')}</p>
         </div>
       `;
     }
@@ -260,10 +586,10 @@
       const calcCount = topics.filter(t => t.category === 'calculus').length;
       const linCount = topics.filter(t => t.category === 'linear').length;
       const labels = {
-        all: `全部課題 (${topics.length})`,
-        algebra: `代數與三角 (${algCount})`,
-        calculus: `微積分 (${calcCount})`,
-        linear: `矩陣與向量 (${linCount})`
+        all: i18nT('catAllCount', { n: topics.length }),
+        algebra: i18nT('catAlgCount', { n: algCount }),
+        calculus: i18nT('catCalcCount', { n: calcCount }),
+        linear: i18nT('catLinCount', { n: linCount })
       };
       catFilter.querySelectorAll('.chip').forEach(chip => {
         if (labels[chip.dataset.cat]) chip.textContent = labels[chip.dataset.cat];
@@ -279,7 +605,8 @@
       ? topics
       : topics.filter(t => t.category === state.dashboardCat);
 
-    grid.innerHTML = filtered.map(t => {
+    grid.innerHTML = filtered.map(rawT => {
+      const t = tTopic(rawT);
       const tQuestions = questions.filter(q => q.topicId === t.id);
       const done = tQuestions.filter(q => state.mastered[q.id]).length;
       return `
@@ -292,8 +619,8 @@
           <div class="en-sub">${t.enTitle}</div>
           <p>${t.summary}</p>
           <div class="topic-card-foot">
-            <span>📘 ${t.keyPoints.length} 重點 · ⚠️ ${t.difficulties.length} 難點 · ✍️ ${tQuestions.length} DSE題</span>
-            <strong>${done}/${tQuestions.length} 已掌握</strong>
+            <span>${i18nT('cardFoot', { kp: t.keyPoints.length, diff: t.difficulties.length, qs: tQuestions.length })}</span>
+            <strong>${i18nT('cardDone', { done, total: tQuestions.length })}</strong>
           </div>
         </article>
       `;
@@ -309,7 +636,7 @@
   // ---------- Topic Study View ----------
   function renderTopicView() {
     const idx = topics.findIndex(t => t.id === state.topicId);
-    const topic = topics[idx >= 0 ? idx : 0];
+    const topic = tTopic(topics[idx >= 0 ? idx : 0]);
     if (!topic) return;
 
     document.getElementById('topicUnitBadge').textContent = `UNIT ${topic.number}`;
@@ -336,7 +663,7 @@
               <div class="formula-box">
                 ${kp.formulas.map(f => `<div class="formula-line">${f}</div>`).join('')}
               </div>
-              <div class="tip-callout"><strong>💡 實戰貼士：</strong>${kp.tip}</div>
+              <div class="tip-callout"><strong>💡 ${i18nT('practTip')}</strong>${kp.tip}</div>
             </article>
           `).join('')}
         </div>
@@ -349,11 +676,11 @@
               <h3>⚠️ ${d.title}</h3>
               <div class="compare-grid">
                 <div class="mistake-box">
-                  <h4>❌ 考生常犯錯誤</h4>
+                  <h4>${i18nT('mistakeTitle')}</h4>
                   <p>${d.mistake}</p>
                 </div>
                 <div class="correction-box">
-                  <h4>✅ 正確思維與修正</h4>
+                  <h4>${i18nT('correctionTitle')}</h4>
                   <p>${d.correction}</p>
                 </div>
               </div>
@@ -363,7 +690,7 @@
       `;
     } else if (state.topicTab === 'generator') {
       const genApi = window.M2QuestionGenerator;
-      const tplList = genApi ? genApi.listTemplates(topic.id) : [];
+      const tplList = genApi ? genApi.listTemplates(topic.id, currentLang()) : [];
       const activeTpl = genTemplateSelection[topic.id] || 'random';
       if ((!generatedByTopic[topic.id] || generatedByTopic[topic.id].length === 0) && genApi) {
         const firstQ = genApi.generateForTopic(topic.id, activeTpl);
@@ -374,22 +701,22 @@
       contentEl.innerHTML = `
         <div class="gen-toolbar">
           <div class="gen-toolbar-info">
-            <h3>🎲 Unit ${topic.number} · 隨機試題生成器（參考 HKDSE 評分標準）</h3>
-            <p>每次點擊皆會隨機變換參數與題型，並即時生成步驟題解及 HKEAA 風格「M/A」評分準則表。</p>
+            <h3>${i18nT('genTitle', { num: topic.number })}</h3>
+            <p>${i18nT('genDesc')}</p>
           </div>
           <div class="gen-controls-row">
-            <select id="genTemplateSelect" class="gen-select" aria-label="選擇題型模板">
-              <option value="random" ${activeTpl === 'random' ? 'selected' : ''}>全部題型隨機抽取 (${tplList.length} 種)</option>
+            <select id="genTemplateSelect" class="gen-select" aria-label="Select template">
+              <option value="random" ${activeTpl === 'random' ? 'selected' : ''}>${i18nT('genAllRandom', { n: tplList.length })}</option>
               ${tplList.map(t => `<option value="${t.key}" ${activeTpl === t.key ? 'selected' : ''}>${t.name}</option>`).join('')}
             </select>
-            <button type="button" id="genSingleBtn" class="btn btn-primary">🎲 隨機生成 1 題</button>
-            <button type="button" id="genBatchBtn" class="btn btn-outline">📝 生成 3 題小測</button>
-            <button type="button" id="genExpandAllBtn" class="btn btn-ghost">全部展開</button>
-            <button type="button" id="genCollapseAllBtn" class="btn btn-ghost">全部收合</button>
+            <button type="button" id="genSingleBtn" class="btn btn-primary">${i18nT('genBtn1')}</button>
+            <button type="button" id="genBatchBtn" class="btn btn-outline">${i18nT('genBtn3')}</button>
+            <button type="button" id="genExpandAllBtn" class="btn btn-ghost">${i18nT('genExpandAll')}</button>
+            <button type="button" id="genCollapseAllBtn" class="btn btn-ghost">${i18nT('genCollapseAll')}</button>
           </div>
         </div>
         <div id="genQuestionsContainer" class="questions-list">
-          ${genQs.length ? genQs.map(q => buildQuestionCardHTML(q, false)).join('') : '<div class="concept-card"><p>暫無可用生成器模板。</p></div>'}
+          ${genQs.length ? genQs.map(q => buildQuestionCardHTML(q, false)).join('') : `<div class="concept-card"><p>${i18nT('genEmpty')}</p></div>`}
         </div>
       `;
 
@@ -440,15 +767,15 @@
 
       const yearBarHtml = `
         <div class="topic-year-bar">
-          <span class="topic-year-label">📅 按相關 DSE 年份篩選本課題實戰題：</span>
+          <span class="topic-year-label">${i18nT('yearBarLabel')}</span>
           <div class="filter-pills" id="topicYearFilterPills">
-            <button class="chip ${activeYear === 'all' ? 'active' : ''}" data-yr="all">全部 (${topicQs.length})</button>
+            <button class="chip ${activeYear === 'all' ? 'active' : ''}" data-yr="all">${i18nT('allChip', { n: topicQs.length })}</button>
             ${yearsInTopic.map(yr => {
               const cnt = topicQs.filter(q => String(q.dseYear || '') === yr).length;
               return `<button class="chip ${activeYear === yr ? 'active' : ''}" data-yr="${yr}">${yr} DSE (${cnt})</button>`;
             }).join('')}
-            ${drillCnt > 0 ? `<button class="chip ${activeYear === 'drill' ? 'active' : ''}" data-yr="drill">精選模擬 (${drillCnt})</button>` : ''}
-            <button type="button" class="btn btn-outline btn-xs topic-gen-shortcut" id="jumpToGeneratorBtn">🎲 隨機生成新題</button>
+            ${drillCnt > 0 ? `<button class="chip ${activeYear === 'drill' ? 'active' : ''}" data-yr="drill">${i18nT('drillsChip', { n: drillCnt })}</button>` : ''}
+            <button type="button" class="btn btn-outline btn-xs topic-gen-shortcut" id="jumpToGeneratorBtn">${i18nT('jumpGenBtn')}</button>
           </div>
         </div>
       `;
@@ -473,17 +800,17 @@
 
     const prevBtn = document.getElementById('prevTopicBtn');
     const nextBtn = document.getElementById('nextTopicBtn');
-    const prevTopic = topics[idx - 1];
-    const nextTopic = topics[idx + 1];
+    const prevTopic = tTopic(topics[idx - 1]);
+    const nextTopic = tTopic(topics[idx + 1]);
 
     prevBtn.disabled = !prevTopic;
     prevBtn.style.opacity = prevTopic ? '1' : '0.45';
-    prevBtn.textContent = prevTopic ? `← Unit ${prevTopic.number} ${prevTopic.title.replace(/\$e\$/g, 'e')}` : '已是第一課';
+    prevBtn.textContent = prevTopic ? i18nT('prevTopic', { num: prevTopic.number, title: prevTopic.title.replace(/\$e\$/g, 'e') }) : i18nT('firstTopic');
     prevBtn.onclick = prevTopic ? () => openTopic(prevTopic.id, 'keypoints') : null;
 
     nextBtn.disabled = !nextTopic;
     nextBtn.style.opacity = nextTopic ? '1' : '0.45';
-    nextBtn.textContent = nextTopic ? `Unit ${nextTopic.number} ${nextTopic.title.replace(/\$e\$/g, 'e')} →` : '已是最後一課';
+    nextBtn.textContent = nextTopic ? i18nT('nextTopic', { num: nextTopic.number, title: nextTopic.title.replace(/\$e\$/g, 'e') }) : i18nT('lastTopic');
     nextBtn.onclick = nextTopic ? () => openTopic(nextTopic.id, 'keypoints') : null;
 
     renderMath(document.getElementById('view-topic'));
@@ -491,10 +818,11 @@
   }
 
   // ---------- Question Card Builder ----------
-  function buildQuestionCardHTML(q, showTopicLink = false) {
+  function buildQuestionCardHTML(rawQ, showTopicLink = false) {
+    const q = tQuestion(rawQ);
     const isMastered = !!state.mastered[q.id];
     const isBookmarked = !!state.bookmarked[q.id];
-    const topicObj = topics.find(t => t.id === q.topicId);
+    const topicObj = tTopic(topics.find(t => t.id === q.topicId));
 
     return `
       <article class="question-card ${isMastered ? 'mastered' : ''}" id="card-${q.id}" data-qid="${q.id}">
@@ -502,26 +830,26 @@
           <div class="q-badges">
             <span class="q-code">${q.code}</span>
             ${q.dseYear
-              ? `<span class="q-year">📅 ${q.dseYear} DSE</span>`
+              ? `<span class="q-year">${i18nT('dseBadge', { year: q.dseYear })}</span>`
               : q.isGenerated
-                ? `<span class="q-year q-gen-badge">🎲 隨機生成練習</span>`
-                : `<span class="q-year q-drill-badge">🎯 精選模擬練習</span>`}
+                ? `<span class="q-year q-gen-badge">${i18nT('genBadge')}</span>`
+                : `<span class="q-year q-drill-badge">${i18nT('drillBadge')}</span>`}
             <span class="q-section">${q.sectionLabel}</span>
-            <span class="q-marks">${q.marks} 分</span>
-            <span class="q-diff">${({ 1: '基礎', 2: '進階', 3: '挑戰' }[q.difficulty] || String(q.difficulty || '進階'))}</span>
+            <span class="q-marks">${i18nT('marksLabel', { n: q.marks })}</span>
+            <span class="q-diff">${q.isGenerated ? q.difficulty : translateDiffLabel(q.difficulty)}</span>
             ${showTopicLink && topicObj ? `<button class="toggle-pill jump-topic-btn" data-topic="${topicObj.id}">Unit ${topicObj.number} ${topicObj.title.replace(/\$e\$/g, 'e')}</button>` : ''}
           </div>
           ${q.isGenerated ? `
             <div class="q-controls">
-              <span class="q-gen-ref">📌 ${q.templateRef || '參考 DSE 題型'}</span>
+              <span class="q-gen-ref">📌 ${q.templateRef || ''}</span>
             </div>
           ` : `
             <div class="q-controls">
               <button class="toggle-pill star-btn ${isBookmarked ? 'active-star' : ''}" data-qid="${q.id}">
-                ${isBookmarked ? '★ 已收藏' : '☆ 收藏'}
+                ${isBookmarked ? i18nT('starDone') : i18nT('starAdd')}
               </button>
               <button class="toggle-pill master-btn ${isMastered ? 'active-master' : ''}" data-qid="${q.id}">
-                ${isMastered ? '✓ 已掌握' : '標記掌握'}
+                ${isMastered ? i18nT('masterDone') : i18nT('masterAdd')}
               </button>
             </div>
           `}
@@ -529,31 +857,31 @@
         <h3 class="q-title">${q.title}</h3>
         <div class="q-statement">${q.statement}</div>
         <div class="q-action-row">
-          <button class="btn btn-outline toggle-hint-btn" data-qid="${q.id}">💡 顯示解題提示</button>
-          ${q.solution ? `<button class="btn btn-primary toggle-sol-btn" data-qid="${q.id}">📖 查看詳細題解</button>` : ''}
-          ${q.markingScheme ? `<button class="btn ${q.isGenerated ? 'btn-outline' : 'btn-primary'} toggle-ms-btn" data-qid="${q.id}">📋 ${q.isGenerated ? '參考 DSE 評分準則 (MS)' : '官方評分準則 (MS)'}</button>` : ''}
-          ${q.candidatePerformance ? `<button class="btn btn-outline toggle-cp-btn" data-qid="${q.id}">📊 考生表現 (CP)</button>` : ''}
+          <button class="btn btn-outline toggle-hint-btn" data-qid="${q.id}">${i18nT('hintShow')}</button>
+          ${q.solution ? `<button class="btn btn-primary toggle-sol-btn" data-qid="${q.id}">${i18nT('solShow')}</button>` : ''}
+          ${q.markingScheme ? `<button class="btn ${q.isGenerated ? 'btn-outline' : 'btn-primary'} toggle-ms-btn" data-qid="${q.id}">${q.isGenerated ? i18nT('msGenShow') : i18nT('msOfficialShow')}</button>` : ''}
+          ${q.candidatePerformance ? `<button class="btn btn-outline toggle-cp-btn" data-qid="${q.id}">${i18nT('cpShow')}</button>` : ''}
         </div>
         <div class="q-drawer q-hint hidden" id="hint-${q.id}">
-          <strong>思路提示：</strong>${q.hint}
+          <strong>${i18nT('hintHead')}</strong>${q.hint}
         </div>
         ${q.markingScheme ? `
           <div class="q-drawer q-ms hidden" id="ms-${q.id}">
-            <div class="q-drawer-head"><strong>📋 ${q.isGenerated ? `參考 HKDSE 評分準則 (${q.code} · ${q.templateRef})` : `HKEAA 官方評分準則與詳解 (${q.code})`}</strong></div>
+            <div class="q-drawer-head"><strong>${q.isGenerated ? i18nT('msGenHead', { code: q.code, ref: q.templateRef }) : i18nT('msOfficialHead', { code: q.code })}</strong></div>
             ${q.markingScheme}
           </div>
         ` : ''}
         ${q.candidatePerformance ? `
           <div class="q-drawer q-cp hidden" id="cp-${q.id}">
-            <div class="q-drawer-head"><strong>📊 HKEAA 考生表現與常犯錯誤分析 (${q.code})</strong></div>
+            <div class="q-drawer-head"><strong>${i18nT('cpHead', { code: q.code })}</strong></div>
             ${q.candidatePerformance}
           </div>
         ` : ''}
         ${q.solution ? `
           <div class="q-drawer q-solution hidden" id="sol-${q.id}">
-            <div><strong>詳細步驟：</strong></div>
+            <div><strong>${i18nT('solHead')}</strong></div>
             ${q.solution}
-            ${q.markingTip ? `<div class="q-marking-tip"><strong>🎯 DSE 評分要點：</strong>${q.markingTip}</div>` : ''}
+            ${q.markingTip ? `<div class="q-marking-tip"><strong>${i18nT('tipHead')}</strong>${q.markingTip}</div>` : ''}
           </div>
         ` : ''}
       </article>
@@ -561,10 +889,10 @@
   }
 
   const DRAWER_BUTTON_CONFIG = [
-    { sel: '.toggle-hint-btn', prefix: 'hint', drawerCls: 'q-hint', showText: '💡 顯示解題提示', hideText: '💡 隱藏解題提示' },
-    { sel: '.toggle-ms-btn', prefix: 'ms', drawerCls: 'q-ms', showText: '📋 官方評分準則 (MS)', hideText: '📋 收合評分準則 (MS)' },
-    { sel: '.toggle-cp-btn', prefix: 'cp', drawerCls: 'q-cp', showText: '📊 考生表現 (CP)', hideText: '📊 收合考生表現 (CP)' },
-    { sel: '.toggle-sol-btn', prefix: 'sol', drawerCls: 'q-solution', showText: '📖 查看詳細題解', hideText: '📖 收合詳細題解' }
+    { sel: '.toggle-hint-btn', prefix: 'hint', drawerCls: 'q-hint', showKey: 'hintShow', hideKey: 'hintHide' },
+    { sel: '.toggle-ms-btn', prefix: 'ms', drawerCls: 'q-ms', showKey: 'msOfficialShow', hideKey: 'msHide' },
+    { sel: '.toggle-cp-btn', prefix: 'cp', drawerCls: 'q-cp', showKey: 'cpShow', hideKey: 'cpHide' },
+    { sel: '.toggle-sol-btn', prefix: 'sol', drawerCls: 'q-solution', showKey: 'solShow', hideKey: 'solHide' }
   ];
 
   function toggleScopeDrawers(containerSel, expand) {
@@ -575,9 +903,9 @@
       });
       document.querySelectorAll(`${containerSel} ${cfg.sel}`).forEach(btn => {
         if (cfg.prefix === 'ms' && btn.closest('.question-card')?.querySelector('.q-gen-badge')) {
-          btn.textContent = expand ? '📋 收合評分準則 (MS)' : '📋 參考 DSE 評分準則 (MS)';
+          btn.textContent = expand ? i18nT(cfg.hideKey) : i18nT('msGenShow');
         } else {
-          btn.textContent = expand ? cfg.hideText : cfg.showText;
+          btn.textContent = expand ? i18nT(cfg.hideKey) : i18nT(cfg.showKey);
         }
       });
     });
@@ -591,9 +919,9 @@
           if (!box) return;
           const hidden = box.classList.toggle('hidden');
           if (cfg.prefix === 'ms' && btn.closest('.question-card')?.querySelector('.q-gen-badge')) {
-            btn.textContent = hidden ? '📋 參考 DSE 評分準則 (MS)' : cfg.hideText;
+            btn.textContent = hidden ? i18nT('msGenShow') : i18nT(cfg.hideKey);
           } else {
-            btn.textContent = hidden ? cfg.showText : cfg.hideText;
+            btn.textContent = hidden ? i18nT(cfg.showKey) : i18nT(cfg.hideKey);
           }
           if (!hidden) renderMath(box);
         });
@@ -610,7 +938,7 @@
         const card = document.getElementById(`card-${qid}`);
         if (card) card.classList.toggle('mastered', !!state.mastered[qid]);
         btn.classList.toggle('active-master', !!state.mastered[qid]);
-        btn.textContent = state.mastered[qid] ? '✓ 已掌握' : '標記掌握';
+        btn.textContent = state.mastered[qid] ? i18nT('masterDone') : i18nT('masterAdd');
       });
     });
 
@@ -621,7 +949,7 @@
         saveState();
         updateProgressUI();
         btn.classList.toggle('active-star', !!state.bookmarked[qid]);
-        btn.textContent = state.bookmarked[qid] ? '★ 已收藏' : '☆ 收藏';
+        btn.textContent = state.bookmarked[qid] ? i18nT('starDone') : i18nT('starAdd');
       });
     });
 
@@ -639,7 +967,7 @@
     const sel = document.getElementById('filterYear');
     if (!sel) return;
     if (forceReset) {
-      sel.innerHTML = '<option value="all">所有 DSE 年份</option>';
+      sel.innerHTML = `<option value="all">${i18nT('bankAllYears')}</option>`;
     }
     if (sel.options.length > 1) return;
     getSortedDseYears().forEach(yr => {
@@ -680,7 +1008,7 @@
     if (mode === 'year') {
       const activeYear = (state.ppYear && (state.ppYear === 'all' || allYears.includes(String(state.ppYear)))) ? String(state.ppYear) : 'all';
       pillsEl.innerHTML = `
-        <button class="chip ${activeYear === 'all' ? 'active' : ''}" data-pp-val="all">全部年份 (${baseFiltered.length})</button>
+        <button class="chip ${activeYear === 'all' ? 'active' : ''}" data-pp-val="all">${i18nT('ppAllYears', { n: baseFiltered.length })}</button>
         ${allYears.map(yr => {
           const cnt = baseFiltered.filter(q => String(q.dseYear || '') === yr).length;
           return `<button class="chip ${activeYear === yr ? 'active' : ''}" data-pp-val="${yr}">${yr} (${cnt})</button>`;
@@ -713,7 +1041,7 @@
             <div class="pp-group-header">
               <h3 class="pp-group-title">📅 ${yr} HKDSE M2</h3>
               <div class="pp-group-meta">
-                <span>共 ${qs.length} 題 · ${totalMarks} 分（甲部 ${secACnt} 題 / 乙部 ${secBCnt} 題）</span>
+                <span>${i18nT('ppYearMeta', { cnt: qs.length, marks: totalMarks, a: secACnt, b: secBCnt })}</span>
                 ${unitTags.map(u => `<span class="pp-meta-chip">${u}</span>`).join('')}
               </div>
             </div>
@@ -722,11 +1050,11 @@
         `;
       }).join('');
 
-      containerEl.innerHTML = groupsHtml || `<div class="concept-card"><p>目前篩選條件下沒有符合的歷屆試題，請調整篩選器。</p></div>`;
+      containerEl.innerHTML = groupsHtml || `<div class="concept-card"><p>${i18nT('ppEmpty')}</p></div>`;
     } else {
       const activeTopic = (state.ppTopic && (state.ppTopic === 'all' || topics.some(t => t.id === state.ppTopic))) ? state.ppTopic : 'all';
       pillsEl.innerHTML = `
-        <button class="chip ${activeTopic === 'all' ? 'active' : ''}" data-pp-val="all">全部課題 (${baseFiltered.length})</button>
+        <button class="chip ${activeTopic === 'all' ? 'active' : ''}" data-pp-val="all">${i18nT('ppAllTopics', { n: baseFiltered.length })}</button>
         ${topics.map(t => {
           const cnt = baseFiltered.filter(q => q.topicId === t.id).length;
           return `<button class="chip ${activeTopic === t.id ? 'active' : ''}" data-pp-val="${t.id}">Unit ${t.number} (${cnt})</button>`;
@@ -741,7 +1069,8 @@
       });
 
       const targetTopics = activeTopic === 'all' ? topics : topics.filter(t => t.id === activeTopic);
-      const groupsHtml = targetTopics.map(t => {
+      const groupsHtml = targetTopics.map(rawT => {
+        const t = tTopic(rawT);
         const qs = baseFiltered
           .filter(q => q.topicId === t.id)
           .sort((a, b) => (Number(b.dseYear || 0) - Number(a.dseYear || 0)) || ((a.paperQNo || 0) - (b.paperQNo || 0)));
@@ -753,7 +1082,7 @@
             <div class="pp-group-header">
               <h3 class="pp-group-title">📚 Unit ${t.number} · ${t.title.replace(/\$e\$/g, 'e')}</h3>
               <div class="pp-group-meta">
-                <span>共 ${qs.length} 題</span>
+                <span>${i18nT('ppTopicMeta', { cnt: qs.length })}</span>
                 ${yearsCovered.map(yr => `<span class="pp-meta-chip">${yr} DSE</span>`).join('')}
               </div>
             </div>
@@ -762,10 +1091,10 @@
         `;
       }).join('');
 
-      containerEl.innerHTML = groupsHtml || `<div class="concept-card"><p>目前篩選條件下沒有符合的歷屆試題，請調整篩選器。</p></div>`;
+      containerEl.innerHTML = groupsHtml || `<div class="concept-card"><p>${i18nT('ppEmpty')}</p></div>`;
     }
 
-    document.getElementById('ppCountLabel').textContent = `顯示 ${displayedCount} / ${officialQs.length} 題歷屆試題`;
+    document.getElementById('ppCountLabel').textContent = i18nT('ppCount', { shown: displayedCount, total: officialQs.length });
     bindQuestionCardEvents(containerEl);
     renderMath(containerEl);
   }
@@ -775,10 +1104,11 @@
     const sel = document.getElementById('filterTopic');
     if (!sel) return;
     if (forceReset) {
-      sel.innerHTML = '<option value="all">所有課題</option>';
+      sel.innerHTML = `<option value="all">${i18nT('bankAllTopics')}</option>`;
     }
     if (sel.options.length > 1) return;
-    topics.forEach(t => {
+    topics.forEach(rawT => {
+      const t = tTopic(rawT);
       const opt = document.createElement('option');
       opt.value = t.id;
       opt.textContent = `Unit ${t.number} · ${t.title.replace(/\$e\$/g, 'e')}`;
@@ -806,11 +1136,11 @@
       return true;
     });
 
-    document.getElementById('bankCountLabel').textContent = `顯示 ${filtered.length} / ${questions.length} 題`;
+    document.getElementById('bankCountLabel').textContent = i18nT('bankCount', { shown: filtered.length, total: questions.length });
     const listEl = document.getElementById('bankQuestionsList');
 
     if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="concept-card"><p>目前篩選條件下沒有符合的題目，請調整篩選器。</p></div>`;
+      listEl.innerHTML = `<div class="concept-card"><p>${i18nT('bankEmpty')}</p></div>`;
       return;
     }
 
@@ -834,7 +1164,8 @@
     const grid = document.getElementById('formulaSheetGrid');
     if (!grid || grid.dataset.rendered === '1') return;
 
-    grid.innerHTML = topics.map(t => {
+    grid.innerHTML = topics.map(rawT => {
+      const t = tTopic(rawT);
       const allFormulas = t.keyPoints.flatMap(kp => kp.formulas);
       return `
         <article class="formula-card">
@@ -1019,10 +1350,11 @@
       ctx.stroke();
     }
 
-    document.getElementById('readFx').textContent = Number.isFinite(fx0) ? fx0.toFixed(3) : '未定義 (漸近線)';
-    document.getElementById('readDfx').textContent = Number.isFinite(dfx0) ? dfx0.toFixed(3) : '未定義';
-    document.getElementById('readD2fx').textContent = Number.isFinite(d2fx0) ? d2fx0.toFixed(3) : '未定義';
-    document.getElementById('readInt').textContent = crossesAsym ? '跨越 x=1 瑕積分' : integralSum.toFixed(3);
+    const undefLabel = i18nT('canvasUndef');
+    document.getElementById('readFx').textContent = Number.isFinite(fx0) ? fx0.toFixed(3) : undefLabel;
+    document.getElementById('readDfx').textContent = Number.isFinite(dfx0) ? dfx0.toFixed(3) : (currentLang() === 'en' ? 'Undefined' : '未定義');
+    document.getElementById('readD2fx').textContent = Number.isFinite(d2fx0) ? d2fx0.toFixed(3) : (currentLang() === 'en' ? 'Undefined' : '未定義');
+    document.getElementById('readInt').textContent = crossesAsym ? (currentLang() === 'en' ? 'Crosses x=1 (Improper)' : '跨越 x=1 瑕積分') : integralSum.toFixed(3);
   }
 
   // ---------- Global Search ----------
@@ -1041,32 +1373,38 @@
       if (el) el.classList.add('hidden');
     });
     searchView.classList.remove('hidden');
-    document.getElementById('searchResultsTitle').textContent = `搜尋：「${query}」`;
+    document.getElementById('searchResultsTitle').textContent = i18nT('searchTitle', { q: query });
 
     const hits = [];
-    topics.forEach(t => {
-      if (t.title.toLowerCase().includes(q) || t.enTitle.toLowerCase().includes(q) || t.summary.toLowerCase().includes(q)) {
+    topics.forEach(rawT => {
+      const t = tTopic(rawT);
+      const tBlob = `${rawT.title} ${rawT.enTitle} ${rawT.summary} ${t.title} ${t.summary}`.toLowerCase();
+      if (tBlob.includes(q)) {
         hits.push({
-          type: `課題 Unit ${t.number}`,
+          type: i18nT('searchNoteTopic', { num: t.number }),
           title: t.title,
           snippet: t.summary,
           action: () => { clearSearch(); openTopic(t.id, 'keypoints'); }
         });
       }
-      t.keyPoints.forEach(kp => {
-        if (kp.title.toLowerCase().includes(q) || kp.content.toLowerCase().includes(q) || kp.formulas.join(' ').toLowerCase().includes(q)) {
+      t.keyPoints.forEach((kp, idx) => {
+        const rawKp = rawT.keyPoints[idx] || kp;
+        const kpBlob = `${rawKp.title} ${rawKp.content} ${kp.title} ${kp.content} ${kp.formulas.join(' ')}`.toLowerCase();
+        if (kpBlob.includes(q)) {
           hits.push({
-            type: `重點 · Unit ${t.number}`,
+            type: i18nT('searchNoteKp', { num: t.number }),
             title: kp.title,
             snippet: kp.content,
             action: () => { clearSearch(); openTopic(t.id, 'keypoints'); }
           });
         }
       });
-      t.difficulties.forEach(d => {
-        if (d.title.toLowerCase().includes(q) || d.mistake.toLowerCase().includes(q) || d.correction.toLowerCase().includes(q)) {
+      t.difficulties.forEach((d, idx) => {
+        const rawD = rawT.difficulties[idx] || d;
+        const dBlob = `${rawD.title} ${rawD.mistake} ${d.title} ${d.mistake} ${d.correction}`.toLowerCase();
+        if (dBlob.includes(q)) {
           hits.push({
-            type: `難點陷阱 · Unit ${t.number}`,
+            type: i18nT('searchNoteDiff', { num: t.number }),
             title: d.title,
             snippet: d.mistake,
             action: () => { clearSearch(); openTopic(t.id, 'difficulties'); }
@@ -1075,11 +1413,14 @@
       });
     });
 
-    questions.forEach(item => {
-      const text = `${item.code} ${item.dseYear || ''} ${item.title} ${item.statement} ${item.hint}`.toLowerCase();
+    questions.forEach(rawItem => {
+      const item = tQuestion(rawItem);
+      const text = `${item.code} ${item.dseYear || ''} ${rawItem.title} ${item.title} ${item.statement} ${item.hint}`.toLowerCase();
       if (text.includes(q)) {
         hits.push({
-          type: `${item.dseYear ? `${item.dseYear} DSE · ` : 'DSE題 · '}${item.code} (${item.marks}分)`,
+          type: item.dseYear
+            ? i18nT('searchNoteDse', { year: item.dseYear, code: item.code, marks: item.marks })
+            : i18nT('searchNoteDrill', { code: item.code, marks: item.marks }),
           title: item.title,
           snippet: item.hint,
           action: () => {
@@ -1099,7 +1440,7 @@
 
     const container = document.getElementById('searchResultsContainer');
     if (hits.length === 0) {
-      container.innerHTML = `<div class="concept-card"><p>找不到與「${query}」相關的課題、公式或題目。可試搜尋：歸納法、二項式、對數求導、分部積分、King、行列式、叉積。</p></div>`;
+      container.innerHTML = `<div class="concept-card"><p>${i18nT('searchEmpty', { q: escapeHtml(query) })}</p></div>`;
       return;
     }
 
@@ -1154,14 +1495,14 @@
     tbody.innerHTML = (dir.users || []).map(u => {
       const isSelf = u.username.toLowerCase() === currentUser.username.toLowerCase();
       const isResetting = resetTargetUsername === u.username;
-      const roleLabel = u.role === 'admin' ? '教師管理員' : '學生';
+      const roleLabel = u.role === 'admin' ? i18nT('roleAdmin') : i18nT('roleStudent');
       const statusHtml = u.enabled !== false
-        ? '<span class="status-badge-on">已啟用</span>'
-        : '<span class="status-badge-off">已停用</span>';
+        ? `<span class="status-badge-on">${i18nT('statusOn')}</span>`
+        : `<span class="status-badge-off">${i18nT('statusOff')}</span>`;
 
       return `
         <tr>
-          <td><code>${escapeHtml(u.username)}</code>${isSelf ? ' <small>(目前登入)</small>' : ''}</td>
+          <td><code>${escapeHtml(u.username)}</code>${isSelf ? ` <small>${i18nT('selfTag')}</small>` : ''}</td>
           <td>${escapeHtml(u.displayName || u.username)}</td>
           <td>${roleLabel}</td>
           <td>${statusHtml}</td>
@@ -1169,17 +1510,17 @@
           <td>
             <div class="admin-actions-cell">
               ${isResetting ? `
-                <input type="password" class="reset-pw-input" data-user="${escapeHtml(u.username)}" placeholder="新密碼(>=6位)" style="padding:0.25rem 0.5rem;border:1px solid var(--border);border-radius:6px;width:130px;">
-                <button type="button" class="btn btn-primary btn-xs save-pw-btn" data-user="${escapeHtml(u.username)}">儲存</button>
-                <button type="button" class="btn btn-ghost btn-xs cancel-pw-btn">取消</button>
+                <input type="password" class="reset-pw-input" data-user="${escapeHtml(u.username)}" placeholder="${escapeHtml(i18nT('pwNewPh'))}" style="padding:0.25rem 0.5rem;border:1px solid var(--border);border-radius:6px;width:130px;">
+                <button type="button" class="btn btn-primary btn-xs save-pw-btn" data-user="${escapeHtml(u.username)}">${i18nT('btnSave')}</button>
+                <button type="button" class="btn btn-ghost btn-xs cancel-pw-btn">${i18nT('btnCancel')}</button>
               ` : `
-                <button type="button" class="btn btn-outline btn-xs trigger-reset-btn" data-user="${escapeHtml(u.username)}">重設密碼</button>
+                <button type="button" class="btn btn-outline btn-xs trigger-reset-btn" data-user="${escapeHtml(u.username)}">${i18nT('btnResetPw')}</button>
               `}
               ${!isSelf ? `
                 <button type="button" class="btn btn-outline btn-xs toggle-enable-btn" data-user="${escapeHtml(u.username)}">
-                  ${u.enabled !== false ? '停用' : '啟用'}
+                  ${u.enabled !== false ? i18nT('btnDisable') : i18nT('btnEnable')}
                 </button>
-                <button type="button" class="btn btn-ghost btn-xs delete-user-btn" data-user="${escapeHtml(u.username)}" style="color:var(--danger);">刪除</button>
+                <button type="button" class="btn btn-ghost btn-xs delete-user-btn" data-user="${escapeHtml(u.username)}" style="color:var(--danger);">${i18nT('btnDelete')}</button>
               ` : ''}
             </div>
           </td>
@@ -1207,7 +1548,7 @@
         const input = tbody.querySelector(`.reset-pw-input[data-user="${uname}"]`);
         const newPw = input ? input.value : '';
         if (newPw.length < 6) {
-          showAdminBanner('新密碼最少需要 6 個字元。', true);
+          showAdminBanner(i18nT('msgMinPw'), true);
           return;
         }
         try {
@@ -1221,9 +1562,9 @@
           window.M2Auth.saveLocalUserOverride(updatedDir);
           resetTargetUsername = null;
           renderAdminView();
-          showAdminBanner(`已更新「${uname}」的加密金鑰！若要套用到線上網站，請點擊右上角下載 auth_users.js 並覆蓋 data/auth_users.js。`);
+          showAdminBanner(i18nT('msgPwUpdated', { u: uname }));
         } catch (err) {
-          showAdminBanner(err.message || '重設密碼失敗。', true);
+          showAdminBanner(err.message || 'Error', true);
         }
       });
     });
@@ -1237,7 +1578,7 @@
         u.enabled = u.enabled === false;
         window.M2Auth.saveLocalUserOverride(updatedDir);
         renderAdminView();
-        showAdminBanner(`已${u.enabled ? '啟用' : '停用'}帳號「${uname}」。別忘了下載更新後的 auth_users.js 上傳覆蓋。`);
+        showAdminBanner(i18nT(u.enabled ? 'msgToggledOn' : 'msgToggledOff', { u: uname }));
       });
     });
 
@@ -1248,7 +1589,7 @@
         updatedDir.users = updatedDir.users.filter(x => x.username !== uname);
         window.M2Auth.saveLocalUserOverride(updatedDir);
         renderAdminView();
-        showAdminBanner(`已移除帳號「${uname}」。請下載 auth_users.js 覆蓋檔案；若要徹底作廢舊密鑰，亦建議本地重編 vault.enc.js。`);
+        showAdminBanner(i18nT('msgDeleted', { u: uname }));
       });
     });
   }
@@ -1273,6 +1614,11 @@
     document.getElementById('themeToggle').addEventListener('click', () => {
       applyTheme(getSavedTheme() === 'dark' ? 'light' : 'dark');
     });
+
+    const langToggleBtn = document.getElementById('langToggle');
+    if (langToggleBtn) {
+      langToggleBtn.addEventListener('click', toggleLanguage);
+    }
 
     document.getElementById('logoutBtn').addEventListener('click', lockAndLogout);
 
@@ -1385,7 +1731,7 @@
         try {
           const updatedDir = JSON.parse(JSON.stringify(window.M2Auth.getUserDirectory()));
           if (updatedDir.users.some(u => u.username.toLowerCase() === uname)) {
-            showAdminBanner(`帳號「${uname}」已存在，請使用不同帳號名稱或直接於下表重設密碼。`, true);
+            showAdminBanner(i18nT('msgUserExists', { u: uname }), true);
             return;
           }
           const rec = await window.M2Auth.createWrappedUserRecord(currentMvk, uname, dname, role, pw, true);
@@ -1393,9 +1739,9 @@
           window.M2Auth.saveLocalUserOverride(updatedDir);
           addUserForm.reset();
           renderAdminView();
-          showAdminBanner(`已新增帳號「${uname}」並完成金鑰加密！請記得點擊右上角下載 auth_users.js 覆蓋網站檔案。`);
+          showAdminBanner(i18nT('msgUserCreated', { u: uname }));
         } catch (err) {
-          showAdminBanner(err.message || '新增帳號失敗。', true);
+          showAdminBanner(err.message || 'Error', true);
         }
       });
     }
@@ -1413,7 +1759,7 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showAdminBanner('已下載最新的 auth_users.js！請將它放入網站的 data/auth_users.js（若使用 dist/ 部署亦請一併替換）。');
+        showAdminBanner(i18nT('msgDownloaded'));
       });
     }
 
@@ -1422,7 +1768,7 @@
       resetOverrideBtn.addEventListener('click', () => {
         window.M2Auth.clearLocalUserOverride();
         renderAdminView();
-        showAdminBanner('已清除本機暫存帳號改動，目前顯示的是 data/auth_users.js 檔案內容。');
+        showAdminBanner(i18nT('msgClearedOverride'));
       });
     }
   }
@@ -1432,6 +1778,7 @@
     const { vaultData, sessionUser, mvk } = authResult;
     topics = Array.isArray(vaultData.topics) ? vaultData.topics : [];
     questions = Array.isArray(vaultData.questions) ? vaultData.questions : [];
+    vaultEn = vaultData.en || { topics: {}, questions: {}, pastPapers: {} };
     currentUser = sessionUser;
     currentMvk = mvk;
     resetTargetUsername = null;
@@ -1442,9 +1789,10 @@
     document.getElementById('protectedApp').classList.remove('hidden');
 
     document.getElementById('userDisplayName').textContent = currentUser.displayName;
-    document.getElementById('userRoleTag').textContent = currentUser.role === 'admin' ? '教師管理員' : '學生';
+    document.getElementById('userRoleTag').textContent = currentUser.role === 'admin' ? i18nT('roleAdmin') : i18nT('roleStudent');
     document.getElementById('adminNavBtn').classList.toggle('hidden', currentUser.role !== 'admin');
 
+    applyStaticTranslations();
     hydrateProtectedShellCopy();
     populateTopicFilter(true);
     populateYearFilter(true);
@@ -1466,6 +1814,7 @@
     window.M2Auth.clearSession();
     topics = [];
     questions = [];
+    vaultEn = { topics: {}, questions: {}, pastPapers: {} };
     generatedByTopic = {};
     genTemplateSelection = {};
     currentUser = null;
@@ -1481,10 +1830,11 @@
       if (el) el.innerHTML = '';
     });
 
-    document.title = '私人學習平台 · Private Access';
+    document.title = i18nT('authPageTitle');
     document.getElementById('adminNavBtn').classList.add('hidden');
     document.getElementById('protectedApp').classList.add('hidden');
     document.getElementById('authGate').classList.remove('hidden');
+    applyStaticTranslations();
 
     const pwInput = document.getElementById('loginPassword');
     const errBox = document.getElementById('authErrorBox');
@@ -1497,12 +1847,18 @@
 
   function initAuthGate() {
     applyTheme(getSavedTheme());
+    applyStaticTranslations();
 
     const authThemeBtn = document.getElementById('authThemeToggle');
     if (authThemeBtn) {
       authThemeBtn.addEventListener('click', () => {
         applyTheme(getSavedTheme() === 'dark' ? 'light' : 'dark');
       });
+    }
+
+    const authLangBtn = document.getElementById('authLangToggle');
+    if (authLangBtn) {
+      authLangBtn.addEventListener('click', toggleLanguage);
     }
 
     const eyeBtn = document.getElementById('togglePwVisibility');
@@ -1526,7 +1882,7 @@
 
         errBox.classList.add('hidden');
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ 正在衍生金鑰並解密課程…';
+        submitBtn.textContent = i18nT('verifyingBtn');
 
         // Allow UI paint before synchronous PBKDF2 loop if running under file://
         await new Promise(r => setTimeout(r, 20));
@@ -1536,11 +1892,11 @@
           document.getElementById('loginPassword').value = '';
           bootUnlockedCourse(authResult);
         } catch (err) {
-          errBox.textContent = err.message || '登入失敗，請檢查帳號與密碼。';
+          errBox.textContent = err.message || i18nT('errEmptyCreds');
           errBox.classList.remove('hidden');
         } finally {
           submitBtn.disabled = false;
-          submitBtn.textContent = '🔓 驗證並解密課程內容';
+          submitBtn.textContent = i18nT('loginSubmitBtn');
         }
       });
     }

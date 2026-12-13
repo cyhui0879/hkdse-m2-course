@@ -495,18 +495,26 @@
     return Math.max(0, (st.lockedUntil || 0) - Date.now());
   }
 
+  function isEn() {
+    return !!(global.M2_I18N && global.M2_I18N.getLang() === 'en');
+  }
+
   // ---------- Session & Login Flow ----------
   async function unlockWithCredentials(username, password) {
     const remaining = getLockoutRemainingMs();
     if (remaining > 0) {
       const secs = Math.ceil(remaining / 1000);
-      throw new Error(`登入嘗試過多，請等待 ${secs} 秒後再試。`);
+      throw new Error(isEn()
+        ? `Too many login attempts. Please wait ${secs} seconds.`
+        : `登入嘗試過多，請等待 ${secs} 秒後再試。`);
     }
 
     const uname = String(username || '').trim().toLowerCase();
     const pw = String(password || '');
     if (!uname || !pw) {
-      throw new Error('請輸入登入帳號與密碼。');
+      throw new Error(isEn()
+        ? 'Please enter both username and password.'
+        : '請輸入登入帳號與密碼。');
     }
 
     const dir = getUserDirectory();
@@ -514,13 +522,20 @@
     const vaultEnc = global.M2_ENCRYPTED_VAULT;
 
     if (!vaultEnc || !vaultEnc.ct) {
-      throw new Error('系統密文封包尚未載入，請確認 data/vault.enc.js 檔案存在。');
+      throw new Error(isEn()
+        ? 'Encrypted course vault is not loaded. Verify data/vault.enc.js.'
+        : '系統密文封包尚未載入，請確認 data/vault.enc.js 檔案存在。');
     }
 
     if (!user || user.enabled === false) {
       recordFailedAttempt();
-      throw new Error(user && user.enabled === false
-        ? '此帳號已被管理員停用，請聯絡老師。'
+      if (user && user.enabled === false) {
+        throw new Error(isEn()
+          ? 'This account has been disabled. Please contact your teacher.'
+          : '此帳號已被管理員停用，請聯絡老師。');
+      }
+      throw new Error(isEn()
+        ? 'Invalid username or password.'
         : '帳號或密碼錯誤。');
     }
 
@@ -556,7 +571,9 @@
       return { vaultData, sessionUser, mvk };
     } catch {
       recordFailedAttempt();
-      throw new Error('帳號或密碼錯誤，無法解密課程資料。');
+      throw new Error(isEn()
+        ? 'Invalid username or password; unable to decrypt course vault.'
+        : '帳號或密碼錯誤，無法解密課程資料。');
     }
   }
 
@@ -618,10 +635,14 @@
   async function createWrappedUserRecord(mvk64, username, displayName, role, password, enabled = true) {
     const uname = String(username || '').trim().toLowerCase();
     if (!/^[a-z0-9_.-]{3,32}$/.test(uname)) {
-      throw new Error('帳號名稱須為 3–32 位小寫英文、數字或 . _ - 符號。');
+      throw new Error(isEn()
+        ? 'Username must be 3–32 lowercase letters, digits, or . _ - characters.'
+        : '帳號名稱須為 3–32 位小寫英文、數字或 . _ - 符號。');
     }
     if (String(password || '').length < 6) {
-      throw new Error('密碼長度最少需 6 個字元。');
+      throw new Error(isEn()
+        ? 'Password must be at least 6 characters long.'
+        : '密碼長度最少需 6 個字元。');
     }
     const salt = getRandomBytes(16);
     const iterations = 60000;
