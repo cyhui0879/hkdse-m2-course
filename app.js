@@ -308,14 +308,12 @@
     if (!currentUser) {
       document.title = i18nT('authPageTitle');
     }
+    const authSchoolEl = document.getElementById('authSchoolName');
+    if (authSchoolEl) authSchoolEl.textContent = i18nT('authSchoolName');
     const authTitleEl = document.querySelector('#authGate h1');
     if (authTitleEl) authTitleEl.textContent = i18nT('authTitle');
     const authSubEl = document.querySelector('#authGate .auth-sub');
     if (authSubEl) authSubEl.textContent = i18nT('authSub');
-    const pillEnc = document.querySelector('#authGate .auth-badge-row .auth-sec-pill:not(.muted)');
-    if (pillEnc) pillEnc.textContent = i18nT('authPillEnc');
-    const pillNoindex = document.querySelector('#authGate .auth-badge-row .auth-sec-pill.muted');
-    if (pillNoindex) pillNoindex.textContent = i18nT('authPillNoindex');
     const lblUser = document.querySelector('label[for="loginUsername"]');
     if (lblUser) lblUser.textContent = i18nT('loginUserLabel');
     const inpUser = document.getElementById('loginUsername');

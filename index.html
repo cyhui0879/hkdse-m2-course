@@ -7,7 +7,7 @@
   <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
   <meta name="bingbot" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>私人學習平台 · Private Access</title>
+  <title>余振強紀念中學 · M2 課程研習系統</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -23,10 +23,11 @@
     <div class="auth-card">
       <div class="auth-header">
         <div class="auth-logo-wrap">
-          <div class="auth-lock-icon" aria-hidden="true">🔒</div>
+          <img src="assets/yckmc-logo.png" alt="余振強紀念中學校徽 · Yu Chun Keung Memorial College Logo" class="auth-school-logo" width="60" height="52">
           <div>
-            <h1>私人課程研習系統</h1>
-            <p class="auth-sub">Protected Study Portal · 需授權登入後解密瀏覽</p>
+            <p class="auth-school-name" id="authSchoolName">余振強紀念中學</p>
+            <h1>M2 課程研習系統</h1>
+            <p class="auth-sub">Yu Chun Keung Memorial College · M2 Study Portal</p>
           </div>
         </div>
         <div class="auth-top-actions">
@@ -35,11 +36,6 @@
             <span id="authThemeIcon">🌙</span>
           </button>
         </div>
-      </div>
-
-      <div class="auth-badge-row">
-        <span class="auth-sec-pill">AES-256 密文封裝保護</span>
-        <span class="auth-sec-pill muted">禁止搜尋引擎收錄 (noindex)</span>
       </div>
 
       <form id="loginForm" class="auth-form" autocomplete="off">
@@ -58,11 +54,11 @@
 
         <div id="authErrorBox" class="auth-error hidden" role="alert"></div>
 
-        <button type="submit" id="loginSubmitBtn" class="btn btn-primary auth-submit-btn">🔓 驗證並解密課程內容</button>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary auth-submit-btn">登入系統</button>
       </form>
 
       <p class="auth-footnote">
-        全站課題重點、難點分析與題庫均以金鑰密文儲存於本地封包；未經授權無法讀取明文，亦不會被外部搜尋引擎索引收錄。如需帳號或重設密碼，請聯絡課程管理員。
+        本系統僅供余振強紀念中學師生授權登入使用，如需帳號或重設密碼，請聯絡 M2 科任老師。
       </p>
     </div>
   </section>
