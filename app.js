@@ -310,10 +310,8 @@
     }
     const authSchoolEl = document.getElementById('authSchoolName');
     if (authSchoolEl) authSchoolEl.textContent = i18nT('authSchoolName');
-    const authTitleEl = document.querySelector('#authGate h1');
-    if (authTitleEl) authTitleEl.textContent = i18nT('authTitle');
-    const authSubEl = document.querySelector('#authGate .auth-sub');
-    if (authSubEl) authSubEl.textContent = i18nT('authSub');
+    const authPortalEl = document.getElementById('authPortalTitle');
+    if (authPortalEl) authPortalEl.textContent = i18nT('authTitle');
     const lblUser = document.querySelector('label[for="loginUsername"]');
     if (lblUser) lblUser.textContent = i18nT('loginUserLabel');
     const inpUser = document.getElementById('loginUsername');

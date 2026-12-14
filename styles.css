@@ -1298,24 +1298,20 @@ html, body {
 }
 
 .auth-school-name {
-  margin: 0 0 0.14rem;
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: var(--primary);
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--text);
   letter-spacing: 0.02em;
   line-height: 1.25;
 }
 
-.auth-header h1 {
-  margin: 0;
-  font-size: 1.25rem;
-  line-height: 1.25;
-}
-
-.auth-sub {
-  margin: 0.15rem 0 0;
-  font-size: 0.84rem;
-  color: var(--text-muted);
+.auth-portal-title {
+  margin: 0.18rem 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--primary);
+  line-height: 1.3;
 }
 
 .auth-badge-row {
