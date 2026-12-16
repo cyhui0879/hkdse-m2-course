@@ -85,6 +85,7 @@
         <button class="nav-pill active" data-view="dashboard">課程總覽</button>
         <button class="nav-pill" data-view="topic">課題研習</button>
         <button class="nav-pill" data-view="pastpapers">歷屆試題</button>
+        <button class="nav-pill" data-view="assessments">測考資訊</button>
         <button class="nav-pill" data-view="bank">題庫演練</button>
         <button class="nav-pill" data-view="lab">圖像實驗室 &amp; 公式</button>
         <button class="nav-pill hidden" id="adminNavBtn" data-view="admin">帳號管理</button>
@@ -261,6 +262,37 @@
           <div id="ppCategoryPills" class="filter-pills pp-pills"></div>
           <div id="ppCountLabel" class="bank-count">顯示 0 題歷屆試題</div>
           <div id="ppQuestionsContainer" class="pp-groups"></div>
+        </section>
+
+        <!-- VIEW 2C: Assessments & Syllabus Info (Read-only for students; editable + online publish for teacher admin) -->
+        <section id="view-assessments" class="view hidden">
+          <div class="section-header">
+            <div>
+              <span class="eyebrow">ASSESSMENTS &amp; SYLLABUS</span>
+              <h2 id="assessPageTitle">測考資訊（測考時間及考試範圍）</h2>
+            </div>
+            <div class="bank-actions" id="assessHeaderActions">
+              <button id="toggleAssessEditorBtn" class="btn btn-primary hidden" type="button">✏️ 修改及發佈測考資訊</button>
+            </div>
+          </div>
+
+          <div class="assess-meta-bar" id="assessMetaBar"></div>
+          <div id="assessAnnouncementBox" class="assess-announcement hidden"></div>
+
+          <article class="assess-section-card">
+            <h3 id="assessDurHeading">1. 統一測驗／考試應考時間</h3>
+            <div id="assessDurationWrap" class="assess-table-wrap"></div>
+          </article>
+
+          <article class="assess-section-card">
+            <h3 id="assessScopeHeading">2. 統一測驗／考試範圍</h3>
+            <div id="assessScopeWrap" class="assess-table-wrap"></div>
+          </article>
+
+          <!-- Teacher-only editor & online publish drawer (never populated for students) -->
+          <section id="assessTeacherPanel" class="assess-teacher-panel hidden" aria-label="教師編輯與發佈測考資訊">
+            <div id="assessEditorBody"></div>
+          </section>
         </section>
 
         <!-- VIEW 3: Full Question Bank -->
@@ -453,6 +485,7 @@
   <script defer src="i18n.js"></script>
   <script defer src="data/auth_users.js"></script>
   <script defer src="data/vault.enc.js"></script>
+  <script defer src="data/assessment_info.enc.js"></script>
   <script defer src="crypto-auth.js"></script>
   <script defer src="question-generator.js"></script>
   <script defer src="app.js"></script>

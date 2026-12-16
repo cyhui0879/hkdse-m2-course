@@ -3,11 +3,16 @@
   'use strict';
 
   const THEME_KEY = 'hkdse_m2_theme_v1';
+  const GH_CFG_KEY = 'hkdse_m2_gh_publish_v1';
   const stateKeyFor = uname => `hkdse_m2_state_v2_${String(uname || 'guest').toLowerCase()}`;
 
   let topics = [];
   let questions = [];
   let vaultEn = { topics: {}, questions: {}, pastPapers: {} };
+  let assessmentDefault = null;
+  let assessmentData = null;
+  let assessDraft = null;
+  let assessEditorOpen = false;
   let currentUser = null;
   let currentMvk = null;
   let eventsInitialized = false;
@@ -180,7 +185,7 @@
     const searchView = document.getElementById('searchResultsView');
     if (searchView) searchView.classList.add('hidden');
 
-    ['dashboard', 'topic', 'pastpapers', 'bank', 'lab', 'admin'].forEach(v => {
+    ['dashboard', 'topic', 'pastpapers', 'assessments', 'bank', 'lab', 'admin'].forEach(v => {
       const el = document.getElementById(`view-${v}`);
       if (el) el.classList.toggle('hidden', v !== viewName);
     });
@@ -192,6 +197,7 @@
     if (viewName === 'dashboard') renderDashboard();
     if (viewName === 'topic') renderTopicView();
     if (viewName === 'pastpapers') renderPastPapersView();
+    if (viewName === 'assessments') renderAssessmentsView();
     if (viewName === 'bank') renderBankView();
     if (viewName === 'lab') {
       renderFormulaSheet();
@@ -337,6 +343,7 @@
       dashboard: 'navDashboard',
       topic: 'navTopic',
       pastpapers: 'navPastPapers',
+      assessments: 'navAssessments',
       bank: 'navBank',
       lab: 'navLab',
       admin: 'navAdmin'
@@ -502,6 +509,18 @@
     document.querySelectorAll('#view-admin .admin-table thead th').forEach((th, idx) => {
       if (thKeys[idx]) th.textContent = i18nT(thKeys[idx]);
     });
+
+    // Assessments View static headings
+    const assessTitleEl = document.getElementById('assessPageTitle');
+    if (assessTitleEl) assessTitleEl.textContent = i18nT('assessTitle');
+    const assessDurEl = document.getElementById('assessDurHeading');
+    if (assessDurEl) assessDurEl.textContent = i18nT('assessDurHeading');
+    const assessScopeEl = document.getElementById('assessScopeHeading');
+    if (assessScopeEl) assessScopeEl.textContent = i18nT('assessScopeHeading');
+    const toggleAssessBtn = document.getElementById('toggleAssessEditorBtn');
+    if (toggleAssessBtn) {
+      toggleAssessBtn.textContent = i18nT(assessEditorOpen ? 'assessBtnEditClose' : 'assessBtnEditOpen');
+    }
   }
 
   function toggleLanguage() {
@@ -539,6 +558,9 @@
       renderTopicView();
     } else if (state.view === 'pastpapers') {
       renderPastPapersView();
+    } else if (state.view === 'assessments') {
+      if (assessEditorOpen && assessDraft) syncDraftFromDom();
+      renderAssessmentsView();
     } else if (state.view === 'bank') {
       renderBankView();
     } else if (state.view === 'lab') {
@@ -1478,6 +1500,620 @@
       .replace(/"/g, '&quot;');
   }
 
+  // ---------- Assessments View & Teacher Publisher ----------
+  function cloneJson(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function resolveActiveAssessmentData() {
+    const isAdmin = currentUser && currentUser.role === 'admin';
+    if (isAdmin && window.M2Auth) {
+      const localDraft = window.M2Auth.loadLocalAssessmentOverride();
+      if (localDraft) return localDraft;
+    }
+    if (currentMvk && window.M2Auth) {
+      const envData = window.M2Auth.decryptAssessmentPayload(currentMvk);
+      if (envData && Array.isArray(envData.rows)) return envData;
+    }
+    return assessmentDefault ? cloneJson(assessmentDefault) : {
+      version: 1,
+      updatedAt: '',
+      updatedBy: '',
+      announcement: { zh: '', en: '' },
+      columns: [],
+      rows: []
+    };
+  }
+
+  function assessPickLang(zhVal, enVal) {
+    const z = String(zhVal || '').trim();
+    const e = String(enVal || '').trim();
+    return currentLang() === 'en' ? (e || z) : (z || e);
+  }
+
+  function nl2brSafe(str) {
+    return escapeHtml(str || '').replace(/\r?\n/g, '<br>');
+  }
+
+  function computeSubjectRowSpans(rows) {
+    const spans = new Array(rows.length).fill(1);
+    for (let i = 0; i < rows.length; i++) {
+      if (spans[i] === 0) continue;
+      const subj = String(rows[i].subject || '').trim();
+      let count = 1;
+      while (i + count < rows.length && String(rows[i + count].subject || '').trim() === subj) {
+        spans[i + count] = 0;
+        count++;
+      }
+      spans[i] = count;
+    }
+    return spans;
+  }
+
+  function buildAssessTableHtml(data, mode) {
+    const cols = Array.isArray(data.columns) ? data.columns : [];
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    const spans = computeSubjectRowSpans(rows);
+    const thead = `
+      <thead>
+        <tr>
+          <th>${escapeHtml(i18nT('assessColSubject'))}</th>
+          <th>${escapeHtml(i18nT('assessColGrade'))}</th>
+          ${cols.map(c => `<th>${escapeHtml(assessPickLang(c.labelZh, c.labelEn))}</th>`).join('')}
+        </tr>
+      </thead>
+    `;
+    const tbody = rows.map((row, rIdx) => {
+      const subjCell = spans[rIdx] > 0
+        ? `<td class="assess-subj-cell" rowspan="${spans[rIdx]}">${escapeHtml(row.subject || 'M2')}</td>`
+        : '';
+      const cellsHtml = cols.map(c => {
+        const cell = (row.cells && row.cells[c.key]) || {};
+        const mainText = mode === 'duration'
+          ? assessPickLang(cell.durationZh, cell.durationEn)
+          : assessPickLang(cell.scopeZh, cell.scopeEn);
+        const dateBadge = (mode === 'duration' && cell.date && String(cell.date).trim())
+          ? `<div><span class="assess-date-chip">📅 ${escapeHtml(cell.date)}</span></div>`
+          : '';
+        return `<td><div class="assess-cell-main">${nl2brSafe(mainText) || '—'}</div>${dateBadge}</td>`;
+      }).join('');
+      return `<tr>${subjCell}<td class="assess-grade-cell">${escapeHtml(row.grade || '')}</td>${cellsHtml}</tr>`;
+    }).join('');
+    return `<table class="assess-table">${thead}<tbody>${tbody}</tbody></table>`;
+  }
+
+  function loadGhPublishConfig() {
+    try {
+      const raw = localStorage.getItem(GH_CFG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          repo: parsed.repo || 'cyhui0879/hkdse-m2-course',
+          branch: parsed.branch || 'main',
+          token: parsed.token || '',
+          remember: !!parsed.token
+        };
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return { repo: 'cyhui0879/hkdse-m2-course', branch: 'main', token: '', remember: false };
+  }
+
+  function saveGhPublishConfig(cfg) {
+    try {
+      if (cfg.remember && cfg.token) {
+        localStorage.setItem(GH_CFG_KEY, JSON.stringify({
+          repo: cfg.repo,
+          branch: cfg.branch,
+          token: cfg.token
+        }));
+      } else {
+        localStorage.removeItem(GH_CFG_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  function showAssessBanner(msg, isError = false) {
+    const el = document.getElementById('assessStatusBanner');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = isError ? 'auth-error' : 'admin-status-msg';
+    el.classList.remove('hidden');
+  }
+
+  function renderAssessmentsView() {
+    if (!assessmentData) assessmentData = resolveActiveAssessmentData();
+    const activeData = (currentUser && currentUser.role === 'admin' && assessEditorOpen && assessDraft)
+      ? assessDraft
+      : assessmentData;
+
+    const isAdmin = !!(currentUser && currentUser.role === 'admin');
+    const hasDraft = isAdmin && window.M2Auth && window.M2Auth.hasLocalAssessmentOverride();
+
+    const toggleBtn = document.getElementById('toggleAssessEditorBtn');
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('hidden', !isAdmin);
+      toggleBtn.textContent = i18nT(assessEditorOpen ? 'assessBtnEditClose' : 'assessBtnEditOpen');
+    }
+
+    const metaBar = document.getElementById('assessMetaBar');
+    if (metaBar) {
+      const dtStr = activeData.updatedAt
+        ? new Date(activeData.updatedAt).toLocaleString(currentLang() === 'en' ? 'en-HK' : 'zh-HK', { hour12: false })
+        : '—';
+      const pills = [`<span class="assess-meta-pill">🗓️ ${escapeHtml(i18nT('assessLastUpdated', { dt: dtStr }))}</span>`];
+      if (!isAdmin) {
+        pills.push(`<span class="assess-meta-pill">👁️ ${escapeHtml(i18nT('assessReadOnlyHint'))}</span>`);
+      } else if (hasDraft) {
+        pills.push(`<span class="assess-meta-pill draft">${escapeHtml(i18nT('assessDraftBadge'))}</span>`);
+      }
+      metaBar.innerHTML = pills.join('');
+    }
+
+    const annBox = document.getElementById('assessAnnouncementBox');
+    if (annBox) {
+      const annText = assessPickLang(activeData.announcement && activeData.announcement.zh, activeData.announcement && activeData.announcement.en);
+      if (annText) {
+        annBox.innerHTML = `<strong>${escapeHtml(i18nT('assessNoticePrefix'))}</strong>${nl2brSafe(annText)}`;
+        annBox.classList.remove('hidden');
+      } else {
+        annBox.innerHTML = '';
+        annBox.classList.add('hidden');
+      }
+    }
+
+    const durWrap = document.getElementById('assessDurationWrap');
+    const scopeWrap = document.getElementById('assessScopeWrap');
+    if (durWrap) durWrap.innerHTML = buildAssessTableHtml(activeData, 'duration');
+    if (scopeWrap) scopeWrap.innerHTML = buildAssessTableHtml(activeData, 'scope');
+
+    const panel = document.getElementById('assessTeacherPanel');
+    const editorBody = document.getElementById('assessEditorBody');
+    if (!isAdmin || !assessEditorOpen) {
+      if (panel) panel.classList.add('hidden');
+      if (!isAdmin && editorBody) editorBody.innerHTML = '';
+      return;
+    }
+
+    if (panel) panel.classList.remove('hidden');
+    if (!assessDraft) assessDraft = cloneJson(assessmentData);
+    renderAssessTeacherEditor();
+  }
+
+  function syncDraftFromDom() {
+    if (!assessDraft) return;
+    const body = document.getElementById('assessEditorBody');
+    if (!body) return;
+
+    const az = body.querySelector('#assessAnnZh');
+    const ae = body.querySelector('#assessAnnEn');
+    assessDraft.announcement = {
+      zh: az ? az.value : '',
+      en: ae ? ae.value : ''
+    };
+
+    body.querySelectorAll('.assess-col-card').forEach((card, idx) => {
+      if (!assessDraft.columns[idx]) return;
+      const lz = card.querySelector('.ed-col-zh');
+      const le = card.querySelector('.ed-col-en');
+      if (lz) assessDraft.columns[idx].labelZh = lz.value;
+      if (le) assessDraft.columns[idx].labelEn = le.value;
+    });
+
+    body.querySelectorAll('.assess-row-card').forEach((card, rIdx) => {
+      const row = assessDraft.rows[rIdx];
+      if (!row) return;
+      const sInp = card.querySelector('.ed-row-subject');
+      const gInp = card.querySelector('.ed-row-grade');
+      if (sInp) row.subject = sInp.value.trim() || 'M2';
+      if (gInp) row.grade = gInp.value.trim() || `F.${rIdx + 4}`;
+      if (!row.cells) row.cells = {};
+      card.querySelectorAll('.assess-cell-box').forEach(box => {
+        const cKey = box.dataset.colKey;
+        row.cells[cKey] = {
+          durationZh: (box.querySelector('.ed-dur-zh') || {}).value || '',
+          durationEn: (box.querySelector('.ed-dur-en') || {}).value || '',
+          date: (box.querySelector('.ed-date') || {}).value || '',
+          scopeZh: (box.querySelector('.ed-scope-zh') || {}).value || '',
+          scopeEn: (box.querySelector('.ed-scope-en') || {}).value || ''
+        };
+      });
+    });
+  }
+
+  function renderAssessTeacherEditor() {
+    if (!currentUser || currentUser.role !== 'admin') return;
+    const body = document.getElementById('assessEditorBody');
+    if (!body) return;
+    if (!assessDraft) assessDraft = cloneJson(assessmentData);
+    const ghCfg = loadGhPublishConfig();
+
+    const colsHtml = assessDraft.columns.map((c, idx) => `
+      <div class="assess-col-card" data-col-idx="${idx}">
+        <div class="assess-ed-block-head" style="margin-bottom:0.45rem;">
+          <strong>#${idx + 1} (${escapeHtml(c.key)})</strong>
+          ${assessDraft.columns.length > 1
+            ? `<button type="button" class="btn btn-ghost btn-xs ed-del-col-btn" data-col-idx="${idx}" style="color:var(--danger);">${escapeHtml(i18nT('assessDelColBtn'))}</button>`
+            : ''}
+        </div>
+        <div class="assess-field">
+          <label>${escapeHtml(i18nT('assessDurZhLbl'))} / 欄名</label>
+          <input type="text" class="ed-col-zh" value="${escapeHtml(c.labelZh)}">
+        </div>
+        <div class="assess-field" style="margin-top:0.45rem;">
+          <label>Column Label (EN)</label>
+          <input type="text" class="ed-col-en" value="${escapeHtml(c.labelEn)}">
+        </div>
+      </div>
+    `).join('');
+
+    const rowsHtml = assessDraft.rows.map((row, rIdx) => `
+      <div class="assess-row-card" data-row-idx="${rIdx}">
+        <div class="assess-row-top">
+          <div class="assess-field" style="width:110px;">
+            <label>${escapeHtml(i18nT('assessSubjectLbl'))}</label>
+            <input type="text" class="ed-row-subject" value="${escapeHtml(row.subject || 'M2')}">
+          </div>
+          <div class="assess-field" style="width:120px;">
+            <label>${escapeHtml(i18nT('assessGradeLbl'))}</label>
+            <input type="text" class="ed-row-grade" value="${escapeHtml(row.grade || '')}">
+          </div>
+          ${assessDraft.rows.length > 1
+            ? `<button type="button" class="btn btn-ghost btn-xs ed-del-row-btn" data-row-idx="${rIdx}" style="color:var(--danger);margin-left:auto;">${escapeHtml(i18nT('assessDelRowBtn'))}</button>`
+            : ''}
+        </div>
+        <div class="assess-cells-grid">
+          ${assessDraft.columns.map(c => {
+            const cell = (row.cells && row.cells[c.key]) || {};
+            return `
+              <div class="assess-cell-box" data-col-key="${escapeHtml(c.key)}">
+                <h5>${escapeHtml(assessPickLang(c.labelZh, c.labelEn))}</h5>
+                <div class="assess-field">
+                  <label>${escapeHtml(i18nT('assessDurZhLbl'))}</label>
+                  <input type="text" class="ed-dur-zh" value="${escapeHtml(cell.durationZh || '')}">
+                </div>
+                <div class="assess-field">
+                  <label>${escapeHtml(i18nT('assessDurEnLbl'))}</label>
+                  <input type="text" class="ed-dur-en" value="${escapeHtml(cell.durationEn || '')}">
+                </div>
+                <div class="assess-field">
+                  <label>${escapeHtml(i18nT('assessDateLbl'))}</label>
+                  <input type="text" class="ed-date" value="${escapeHtml(cell.date || '')}" placeholder="${escapeHtml(i18nT('assessDatePh'))}">
+                </div>
+                <div class="assess-field">
+                  <label>${escapeHtml(i18nT('assessScopeZhLbl'))}</label>
+                  <textarea class="ed-scope-zh">${escapeHtml(cell.scopeZh || '')}</textarea>
+                </div>
+                <div class="assess-field">
+                  <label>${escapeHtml(i18nT('assessScopeEnLbl'))}</label>
+                  <textarea class="ed-scope-en">${escapeHtml(cell.scopeEn || '')}</textarea>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    body.innerHTML = `
+      <div class="assess-ed-head">
+        <h3>${escapeHtml(i18nT('assessEdTitle'))}</h3>
+        <p>${escapeHtml(i18nT('assessEdDesc'))}</p>
+      </div>
+      <div id="assessStatusBanner" class="admin-status-msg hidden"></div>
+
+      <div class="assess-ed-block">
+        <div class="assess-two-col">
+          <div class="assess-field">
+            <label for="assessAnnZh">${escapeHtml(i18nT('assessAnnZhLbl'))}</label>
+            <textarea id="assessAnnZh" placeholder="${escapeHtml(i18nT('assessAnnZhPh'))}">${escapeHtml((assessDraft.announcement && assessDraft.announcement.zh) || '')}</textarea>
+          </div>
+          <div class="assess-field">
+            <label for="assessAnnEn">${escapeHtml(i18nT('assessAnnEnLbl'))}</label>
+            <textarea id="assessAnnEn" placeholder="${escapeHtml(i18nT('assessAnnEnPh'))}">${escapeHtml((assessDraft.announcement && assessDraft.announcement.en) || '')}</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="assess-ed-block">
+        <div class="assess-ed-block-head">
+          <h4>${escapeHtml(i18nT('assessColsHead'))}</h4>
+          <button type="button" id="edAddColBtn" class="btn btn-outline btn-xs">${escapeHtml(i18nT('assessAddColBtn'))}</button>
+        </div>
+        <div class="assess-cols-grid">${colsHtml}</div>
+      </div>
+
+      <div class="assess-ed-block">
+        <div class="assess-ed-block-head">
+          <h4>${escapeHtml(i18nT('assessRowsHead'))}</h4>
+          <button type="button" id="edAddRowBtn" class="btn btn-outline btn-xs">${escapeHtml(i18nT('assessAddRowBtn'))}</button>
+        </div>
+        ${rowsHtml}
+      </div>
+
+      <details class="assess-gh-details" id="assessGhDetails" ${ghCfg.token ? '' : 'open'}>
+        <summary>${escapeHtml(i18nT('assessGhSummary'))}</summary>
+        <p class="assess-gh-hint">${escapeHtml(i18nT('assessGhHint'))}</p>
+        <div class="assess-two-col">
+          <div class="assess-field">
+            <label for="ghRepoInput">${escapeHtml(i18nT('assessGhRepoLbl'))}</label>
+            <input type="text" id="ghRepoInput" value="${escapeHtml(ghCfg.repo)}">
+          </div>
+          <div class="assess-field">
+            <label for="ghBranchInput">${escapeHtml(i18nT('assessGhBranchLbl'))}</label>
+            <input type="text" id="ghBranchInput" value="${escapeHtml(ghCfg.branch)}">
+          </div>
+        </div>
+        <div class="assess-field" style="margin-top:0.65rem;">
+          <label for="ghTokenInput">${escapeHtml(i18nT('assessGhTokenLbl'))}</label>
+          <input type="password" id="ghTokenInput" value="${escapeHtml(ghCfg.token)}" placeholder="github_pat_...">
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;margin-top:0.65rem;">
+          <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.84rem;cursor:pointer;">
+            <input type="checkbox" id="ghRememberChk" ${ghCfg.remember ? 'checked' : ''}>
+            <span>${escapeHtml(i18nT('assessGhRememberLbl'))}</span>
+          </label>
+          <button type="button" id="ghTestConnBtn" class="btn btn-outline btn-xs">${escapeHtml(i18nT('assessGhTestBtn'))}</button>
+          <button type="button" id="ghClearTokenBtn" class="btn btn-ghost btn-xs">${escapeHtml(i18nT('assessGhClearBtn'))}</button>
+        </div>
+      </details>
+
+      <div class="assess-actions-bar">
+        <button type="button" id="saveAssessDraftBtn" class="btn btn-outline">${escapeHtml(i18nT('assessBtnSaveDraft'))}</button>
+        <button type="button" id="publishAssessOnlineBtn" class="btn btn-primary">${escapeHtml(i18nT('assessBtnPublishOnline'))}</button>
+        <button type="button" id="downloadAssessBtn" class="btn btn-outline">${escapeHtml(i18nT('assessBtnDownload'))}</button>
+        ${window.M2Auth && window.M2Auth.hasLocalAssessmentOverride()
+          ? `<button type="button" id="discardAssessDraftBtn" class="btn btn-ghost">${escapeHtml(i18nT('assessBtnDiscardDraft'))}</button>`
+          : ''}
+        <button type="button" id="restoreAssessDefaultBtn" class="btn btn-ghost">${escapeHtml(i18nT('assessBtnRestoreDefault'))}</button>
+      </div>
+    `;
+
+    // Wire live preview sync on typing
+    body.querySelectorAll('input:not(#ghTokenInput):not(#ghRepoInput):not(#ghBranchInput):not(#ghRememberChk), textarea').forEach(inp => {
+      inp.addEventListener('input', () => {
+        syncDraftFromDom();
+        const durWrap = document.getElementById('assessDurationWrap');
+        const scopeWrap = document.getElementById('assessScopeWrap');
+        if (durWrap) durWrap.innerHTML = buildAssessTableHtml(assessDraft, 'duration');
+        if (scopeWrap) scopeWrap.innerHTML = buildAssessTableHtml(assessDraft, 'scope');
+      });
+    });
+
+    const addColBtn = document.getElementById('edAddColBtn');
+    if (addColBtn) {
+      addColBtn.addEventListener('click', () => {
+        syncDraftFromDom();
+        const newKey = `col_${Date.now().toString(36)}`;
+        assessDraft.columns.push({ key: newKey, labelZh: '新測考項目', labelEn: 'New Assessment' });
+        assessDraft.rows.forEach(r => {
+          if (!r.cells) r.cells = {};
+          r.cells[newKey] = { durationZh: '1 小時', durationEn: '1 hour', scopeZh: '待更新', scopeEn: 'TBA', date: '' };
+        });
+        renderAssessmentsView();
+      });
+    }
+
+    body.querySelectorAll('.ed-del-col-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        syncDraftFromDom();
+        if (assessDraft.columns.length <= 1) {
+          showAssessBanner(i18nT('assessMsgNeedRow'), true);
+          return;
+        }
+        const idx = Number(btn.dataset.colIdx);
+        const removed = assessDraft.columns.splice(idx, 1)[0];
+        if (removed) {
+          assessDraft.rows.forEach(r => { if (r.cells) delete r.cells[removed.key]; });
+        }
+        renderAssessmentsView();
+      });
+    });
+
+    const addRowBtn = document.getElementById('edAddRowBtn');
+    if (addRowBtn) {
+      addRowBtn.addEventListener('click', () => {
+        syncDraftFromDom();
+        const newCells = {};
+        assessDraft.columns.forEach(c => {
+          newCells[c.key] = { durationZh: '1.5 小時', durationEn: '1.5 hours', scopeZh: '整個文憑考試課程', scopeEn: 'Whole HKDSE Curriculum', date: '' };
+        });
+        assessDraft.rows.push({ subject: 'M2', grade: `F.${4 + assessDraft.rows.length}`, cells: newCells });
+        renderAssessmentsView();
+      });
+    }
+
+    body.querySelectorAll('.ed-del-row-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        syncDraftFromDom();
+        if (assessDraft.rows.length <= 1) {
+          showAssessBanner(i18nT('assessMsgNeedRow'), true);
+          return;
+        }
+        assessDraft.rows.splice(Number(btn.dataset.rowIdx), 1);
+        renderAssessmentsView();
+      });
+    });
+
+    const readGhInputs = () => ({
+      repo: ((document.getElementById('ghRepoInput') || {}).value || '').trim() || 'cyhui0879/hkdse-m2-course',
+      branch: ((document.getElementById('ghBranchInput') || {}).value || '').trim() || 'main',
+      token: ((document.getElementById('ghTokenInput') || {}).value || '').trim(),
+      remember: !!((document.getElementById('ghRememberChk') || {}).checked)
+    });
+
+    const clearTokBtn = document.getElementById('ghClearTokenBtn');
+    if (clearTokBtn) {
+      clearTokBtn.addEventListener('click', () => {
+        localStorage.removeItem(GH_CFG_KEY);
+        const tok = document.getElementById('ghTokenInput');
+        const chk = document.getElementById('ghRememberChk');
+        if (tok) tok.value = '';
+        if (chk) chk.checked = false;
+      });
+    }
+
+    const testConnBtn = document.getElementById('ghTestConnBtn');
+    if (testConnBtn) {
+      testConnBtn.addEventListener('click', async () => {
+        const cfg = readGhInputs();
+        if (!cfg.token) {
+          showAssessBanner(i18nT('assessMsgNeedToken'), true);
+          return;
+        }
+        saveGhPublishConfig(cfg);
+        try {
+          const resp = await fetch(`https://api.github.com/repos/${cfg.repo}`, {
+            headers: {
+              Authorization: `Bearer ${cfg.token}`,
+              Accept: 'application/vnd.github+json'
+            }
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.message || `HTTP ${resp.status}`);
+          if (data.permissions && data.permissions.push === false) {
+            throw new Error('Token lacks push / Contents write permission.');
+          }
+          showAssessBanner(i18nT('assessMsgTestOk', { repo: cfg.repo }));
+        } catch (err) {
+          showAssessBanner(i18nT('assessMsgPublishFail', { err: err.message }), true);
+        }
+      });
+    }
+
+    const saveDraftBtn = document.getElementById('saveAssessDraftBtn');
+    if (saveDraftBtn) {
+      saveDraftBtn.addEventListener('click', () => {
+        syncDraftFromDom();
+        assessDraft.updatedAt = new Date().toISOString();
+        assessDraft.updatedBy = currentUser.displayName || currentUser.username;
+        window.M2Auth.saveLocalAssessmentOverride(assessDraft);
+        assessmentData = cloneJson(assessDraft);
+        renderAssessmentsView();
+        showAssessBanner(i18nT('assessMsgDraftSaved'));
+      });
+    }
+
+    const discardBtn = document.getElementById('discardAssessDraftBtn');
+    if (discardBtn) {
+      discardBtn.addEventListener('click', () => {
+        window.M2Auth.clearLocalAssessmentOverride();
+        assessmentData = resolveActiveAssessmentData();
+        assessDraft = cloneJson(assessmentData);
+        renderAssessmentsView();
+        showAssessBanner(i18nT('assessMsgDraftDiscarded'));
+      });
+    }
+
+    const restoreBtn = document.getElementById('restoreAssessDefaultBtn');
+    if (restoreBtn) {
+      restoreBtn.addEventListener('click', () => {
+        if (!assessmentDefault) return;
+        assessDraft = cloneJson(assessmentDefault);
+        renderAssessmentsView();
+        showAssessBanner(i18nT('assessMsgRestoredDefault'));
+      });
+    }
+
+    const dlBtn = document.getElementById('downloadAssessBtn');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        syncDraftFromDom();
+        assessDraft.updatedAt = new Date().toISOString();
+        assessDraft.updatedBy = currentUser.displayName || currentUser.username;
+        const env = window.M2Auth.encryptAssessmentPayload(currentMvk, assessDraft);
+        const jsText = window.M2Auth.serializeAssessmentJs(env);
+        const blob = new Blob([jsText], { type: 'application/javascript;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'assessment_info.enc.js';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showAssessBanner(i18nT('assessMsgDownloaded'));
+      });
+    }
+
+    const pubBtn = document.getElementById('publishAssessOnlineBtn');
+    if (pubBtn) {
+      pubBtn.addEventListener('click', async () => {
+        syncDraftFromDom();
+        const cfg = readGhInputs();
+        if (!cfg.token) {
+          const det = document.getElementById('assessGhDetails');
+          if (det) det.open = true;
+          showAssessBanner(i18nT('assessMsgNeedToken'), true);
+          return;
+        }
+        saveGhPublishConfig(cfg);
+        pubBtn.disabled = true;
+        pubBtn.textContent = i18nT('assessBtnPublishing');
+
+        try {
+          assessDraft.updatedAt = new Date().toISOString();
+          assessDraft.updatedBy = currentUser.displayName || currentUser.username;
+          const env = window.M2Auth.encryptAssessmentPayload(currentMvk, assessDraft);
+          const jsText = window.M2Auth.serializeAssessmentJs(env);
+          const b64Content = window.M2Auth.bytesToBase64(new TextEncoder().encode(jsText));
+
+          const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/data/assessment_info.enc.js`;
+          let existingSha = null;
+          const getResp = await fetch(`${apiUrl}?ref=${encodeURIComponent(cfg.branch)}`, {
+            headers: {
+              Authorization: `Bearer ${cfg.token}`,
+              Accept: 'application/vnd.github+json'
+            }
+          });
+          if (getResp.ok) {
+            const getJson = await getResp.json();
+            existingSha = getJson.sha;
+          } else if (getResp.status !== 404) {
+            const errJson = await getResp.json().catch(() => ({}));
+            throw new Error(errJson.message || `HTTP ${getResp.status}`);
+          }
+
+          const putResp = await fetch(apiUrl, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${cfg.token}`,
+              Accept: 'application/vnd.github+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              message: 'Publish updated M2 assessment schedule & syllabus',
+              content: b64Content,
+              branch: cfg.branch,
+              ...(existingSha ? { sha: existingSha } : {})
+            })
+          });
+          const putJson = await putResp.json().catch(() => ({}));
+          if (!putResp.ok) {
+            throw new Error(putJson.message || `HTTP ${putResp.status}`);
+          }
+
+          window.M2_ENCRYPTED_ASSESSMENT = env;
+          window.M2Auth.clearLocalAssessmentOverride();
+          assessmentData = cloneJson(assessDraft);
+          renderAssessmentsView();
+          showAssessBanner(i18nT('assessMsgPublishOk'));
+        } catch (err) {
+          showAssessBanner(i18nT('assessMsgPublishFail', { err: err.message }), true);
+        } finally {
+          const curPubBtn = document.getElementById('publishAssessOnlineBtn');
+          if (curPubBtn) {
+            curPubBtn.disabled = false;
+            curPubBtn.textContent = i18nT('assessBtnPublishOnline');
+          }
+        }
+      });
+    }
+  }
+
   function renderAdminView() {
     if (!currentUser || currentUser.role !== 'admin') return;
     const dir = window.M2Auth.getUserDirectory();
@@ -1707,6 +2343,20 @@
 
     document.getElementById('clearSearchBtn').addEventListener('click', clearSearch);
 
+    const toggleAssessBtn = document.getElementById('toggleAssessEditorBtn');
+    if (toggleAssessBtn) {
+      toggleAssessBtn.addEventListener('click', () => {
+        if (!currentUser || currentUser.role !== 'admin') return;
+        assessEditorOpen = !assessEditorOpen;
+        if (assessEditorOpen) {
+          assessDraft = cloneJson(assessmentData || resolveActiveAssessmentData());
+        } else {
+          assessDraft = null;
+        }
+        renderAssessmentsView();
+      });
+    }
+
     ['labFunction', 'labX0', 'labA', 'labB'].forEach(id => {
       document.getElementById(id).addEventListener('input', drawLabCanvas);
     });
@@ -1775,9 +2425,22 @@
     topics = Array.isArray(vaultData.topics) ? vaultData.topics : [];
     questions = Array.isArray(vaultData.questions) ? vaultData.questions : [];
     vaultEn = vaultData.en || { topics: {}, questions: {}, pastPapers: {} };
+    assessmentDefault = vaultData.assessmentDefault || null;
     currentUser = sessionUser;
     currentMvk = mvk;
     resetTargetUsername = null;
+    assessEditorOpen = false;
+    assessDraft = null;
+    assessmentData = resolveActiveAssessmentData();
+
+    if (window.M2Auth && typeof window.M2Auth.fetchFreshEncryptedAssessment === 'function') {
+      window.M2Auth.fetchFreshEncryptedAssessment(currentMvk).then(fresh => {
+        if (fresh && !(currentUser && currentUser.role === 'admin' && window.M2Auth.hasLocalAssessmentOverride())) {
+          assessmentData = fresh;
+          if (state.view === 'assessments') renderAssessmentsView();
+        }
+      });
+    }
 
     state = loadState(currentUser.username);
 
@@ -1811,6 +2474,10 @@
     topics = [];
     questions = [];
     vaultEn = { topics: {}, questions: {}, pastPapers: {} };
+    assessmentDefault = null;
+    assessmentData = null;
+    assessDraft = null;
+    assessEditorOpen = false;
     generatedByTopic = {};
     genTemplateSelection = {};
     currentUser = null;
@@ -1821,10 +2488,15 @@
     resetTargetUsername = null;
 
     ['sidebarTopics', 'dashboardTopicsGrid', 'topicTabContent', 'ppCategoryPills', 'ppQuestionsContainer',
-      'bankQuestionsList', 'formulaSheetGrid', 'searchResultsContainer', 'adminUsersBody', 'examBlueprint'].forEach(id => {
+      'bankQuestionsList', 'formulaSheetGrid', 'searchResultsContainer', 'adminUsersBody', 'examBlueprint',
+      'assessDurationWrap', 'assessScopeWrap', 'assessEditorBody', 'assessAnnouncementBox', 'assessMetaBar'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
     });
+    const assessPanel = document.getElementById('assessTeacherPanel');
+    if (assessPanel) assessPanel.classList.add('hidden');
+    const toggleAssessBtn = document.getElementById('toggleAssessEditorBtn');
+    if (toggleAssessBtn) toggleAssessBtn.classList.add('hidden');
 
     document.title = i18nT('authPageTitle');
     document.getElementById('adminNavBtn').classList.add('hidden');

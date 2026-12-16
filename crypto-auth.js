@@ -6,8 +6,10 @@
 
   const SESSION_KEY = 'm2_portal_unlocked_session_v1';
   const USERS_OVERRIDE_KEY = 'm2_portal_users_override_v1';
+  const ASSESSMENT_OVERRIDE_KEY = 'm2_portal_assessment_override_v1';
   const FAIL_STATE_KEY = 'm2_portal_auth_fails_v1';
   const VAULT_AAD = 'M2_COURSE_VAULT_V1';
+  const ASSESSMENT_AAD = 'M2_ASSESSMENT_V1';
 
   const textEncoder = new TextEncoder();
   const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -668,6 +670,76 @@
     return `// Auto-generated encrypted user key directory (ZERO plaintext passwords or course keys)\nwindow.M2_AUTH_USERS = ${JSON.stringify(cleanDir, null, 2)};\n`;
   }
 
+  // ---------- Assessment Info Envelope & Override Helpers ----------
+  function saveLocalAssessmentOverride(dataObj) {
+    global.localStorage.setItem(ASSESSMENT_OVERRIDE_KEY, JSON.stringify(dataObj));
+  }
+
+  function loadLocalAssessmentOverride() {
+    try {
+      const raw = global.localStorage.getItem(ASSESSMENT_OVERRIDE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && Array.isArray(parsed.rows) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearLocalAssessmentOverride() {
+    global.localStorage.removeItem(ASSESSMENT_OVERRIDE_KEY);
+  }
+
+  function hasLocalAssessmentOverride() {
+    return !!loadLocalAssessmentOverride();
+  }
+
+  function decryptAssessmentPayload(mvk64, encBundle) {
+    const src = encBundle || global.M2_ENCRYPTED_ASSESSMENT;
+    if (!src || !src.ct || !mvk64) return null;
+    try {
+      const plainBytes = decryptEnvelope(mvk64, src, src.aad || ASSESSMENT_AAD);
+      return JSON.parse(textDecoder.decode(plainBytes));
+    } catch {
+      return null;
+    }
+  }
+
+  function encryptAssessmentPayload(mvk64, dataObj) {
+    const plainBytes = textEncoder.encode(JSON.stringify(dataObj));
+    const env = encryptEnvelope(mvk64, plainBytes, ASSESSMENT_AAD);
+    return {
+      version: 1,
+      cipher: 'AES-256-CBC+HMAC-SHA256',
+      aad: ASSESSMENT_AAD,
+      iv: env.iv,
+      ct: env.ct,
+      mac: env.mac
+    };
+  }
+
+  function serializeAssessmentJs(encObj) {
+    return `// AES-256 Encrypted Assessment Schedule & Syllabus (Zero plaintext content)\nwindow.M2_ENCRYPTED_ASSESSMENT = ${JSON.stringify(encObj, null, 2)};\n`;
+  }
+
+  async function fetchFreshEncryptedAssessment(mvk64) {
+    if (!mvk64 || (global.location && global.location.protocol === 'file:')) return null;
+    try {
+      const resp = await fetch(`data/assessment_info.enc.js?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return null;
+      const text = await resp.text();
+      const idx = text.indexOf('{');
+      const end = text.lastIndexOf('}');
+      if (idx < 0 || end <= idx) return null;
+      const parsedEnv = JSON.parse(text.slice(idx, end + 1));
+      const data = decryptAssessmentPayload(mvk64, parsedEnv);
+      if (data) global.M2_ENCRYPTED_ASSESSMENT = parsedEnv;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
   global.M2Auth = {
     sha256,
     hmacSha256,
@@ -687,6 +759,14 @@
     hasLocalUserOverride,
     createWrappedUserRecord,
     serializeAuthUsersJs,
+    decryptAssessmentPayload,
+    encryptAssessmentPayload,
+    serializeAssessmentJs,
+    saveLocalAssessmentOverride,
+    loadLocalAssessmentOverride,
+    clearLocalAssessmentOverride,
+    hasLocalAssessmentOverride,
+    fetchFreshEncryptedAssessment,
     getLockoutRemainingMs
   };
 })(window);

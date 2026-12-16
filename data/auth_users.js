@@ -1,19 +1,19 @@
 // Auto-generated encrypted user key directory (ZERO plaintext passwords or course keys)
 window.M2_AUTH_USERS = {
     "version":  1,
-    "updatedAt":  "2026-12-14T03:24:52.6131048Z",
+    "updatedAt":  "2026-12-16T01:47:18.7399896Z",
     "users":  [
                   {
                       "username":  "admin",
                       "displayName":  "課程管理員",
                       "role":  "admin",
                       "enabled":  true,
-                      "salt":  "q2X1nOD9JAPQ8k5IpjJmXQ==",
+                      "salt":  "ia6ZIMCqU8359H6xmNaz3g==",
                       "iterations":  60000,
                       "wrappedKey":  {
-                                         "iv":  "+gLFz4OOlIaXOcWBZ1Qlxg==",
-                                         "ct":  "5rgUw3LFJR/++OTcR11bYde676DqCQfWuHTKACmIflDE7I9zKdj17/XuAnXpcLrYpUQGjsu7y0/1KrfI6g285x+DR+JccV5TB2O/u8+HdDw=",
-                                         "mac":  "qOCfqD/jSDp3vHUVvR1hdCidOTIcfbkG+8gIQhPYBEo="
+                                         "iv":  "q9IB30JncPwnuYlAhfMCSA==",
+                                         "ct":  "rkKWiITZunI7rmrYv5aVSRsr8DtPbCzLHSlqDInN+du3HGT7OU8mpNYIFsYhVsvUVQOmA8/KTj+Fs00GO+3o/rGtjyujxdF4UAytEMAEJFk=",
+                                         "mac":  "T07L30bTRC6YfxiHnPx+ZxwmuKlu82qii0lZ1jjGCCc="
                                      }
                   },
                   {
@@ -21,12 +21,12 @@ window.M2_AUTH_USERS = {
                       "displayName":  "M2 學生",
                       "role":  "student",
                       "enabled":  true,
-                      "salt":  "5gRIsvdU+GI7Y7uLy+Vk3Q==",
+                      "salt":  "xuMbgS2rB9aa8QHxqBqjbQ==",
                       "iterations":  60000,
                       "wrappedKey":  {
-                                         "iv":  "tPseq3gwzjG+lR9wsJQCLA==",
-                                         "ct":  "a1vDddjZMAiJ+ZZR5FastkCJ4N2GqwHYBv2dijeeUjcCBGjWFvdijErnrckD+hPVTLF2U/eOyHcc4JKoT6Vdagbu5ajkaYGw8qet/qmH+Go=",
-                                         "mac":  "y+UkvvWhG0cKlvFxjutJ6ubop2SB1rjpHU1X7IBZPUQ="
+                                         "iv":  "/0ZJXrD38Tf4vuB7dV5uhA==",
+                                         "ct":  "GUX48F4Ru3JwLVn6TtD/j3edYsgPnHUihJjNrQVqS14Jg8wiWfbK4gFOunlxG/yRzjOep6bJRSmg4d6IgW9o9nv2XipnntE4Xsx3LaFCKr4=",
+                                         "mac":  "oGkfxJipeJ6nHy/CVuKFCb1UGosD4fXgeS09BWmgdsU="
                                      }
                   }
               ]

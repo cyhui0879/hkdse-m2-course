@@ -137,11 +137,12 @@ html, body {
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
-  padding: 0.42rem 0.95rem;
+  padding: 0.42rem 0.82rem;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.18s ease;
 }
 
@@ -1224,7 +1225,8 @@ html, body {
     left: 0;
     right: 0;
     border-radius: 0;
-    justify-content: space-around;
+    justify-content: flex-start;
+    overflow-x: auto;
     padding: 0.4rem;
     z-index: 45;
     background: var(--surface);
@@ -1868,4 +1870,268 @@ html, body {
 .lang-btn:hover {
   background: var(--primary-soft);
   border-color: var(--primary);
+}
+
+/* ---------- Assessments View & Teacher Online Publisher ---------- */
+.assess-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.assess-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.assess-meta-pill.draft {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.assess-announcement {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem 1.05rem;
+  margin-bottom: 1.15rem;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.assess-section-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.2rem 1.35rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.assess-section-card h3 {
+  margin: 0 0 0.85rem;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.assess-table-wrap {
+  overflow-x: auto;
+}
+
+.assess-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  min-width: 640px;
+}
+
+.assess-table th,
+.assess-table td {
+  border: 1px solid var(--border);
+  padding: 0.78rem 0.75rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.assess-table thead th {
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 800;
+}
+
+.assess-table .assess-subj-cell {
+  font-weight: 800;
+  font-size: 1rem;
+  color: var(--primary);
+  background: var(--primary-soft);
+  width: 72px;
+}
+
+.assess-table .assess-grade-cell {
+  font-weight: 800;
+  width: 76px;
+  background: var(--surface-alt);
+}
+
+.assess-cell-main {
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.assess-date-chip {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0.14rem 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.assess-teacher-panel {
+  background: var(--surface);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius);
+  padding: 1.35rem;
+  margin-top: 1.5rem;
+  box-shadow: var(--shadow-md);
+}
+
+.assess-ed-head {
+  margin-bottom: 1rem;
+}
+
+.assess-ed-head h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.12rem;
+}
+
+.assess-ed-head p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.assess-ed-block {
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.assess-ed-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.assess-ed-block-head h4 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.assess-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.assess-cols-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.assess-col-card,
+.assess-row-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem;
+}
+
+.assess-row-card {
+  margin-bottom: 0.85rem;
+}
+
+.assess-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.assess-cells-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.assess-cell-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.assess-cell-box h5 {
+  margin: 0 0 0.15rem;
+  font-size: 0.85rem;
+  color: var(--primary);
+}
+
+.assess-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.assess-field label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.assess-field input,
+.assess-field textarea {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.86rem;
+}
+
+.assess-field textarea {
+  resize: vertical;
+  min-height: 54px;
+}
+
+.assess-gh-details {
+  margin-top: 1rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.95rem;
+}
+
+.assess-gh-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.assess-gh-hint {
+  margin: 0.55rem 0 0.75rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.assess-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1.15rem;
 }
